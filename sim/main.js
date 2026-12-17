@@ -221,6 +221,14 @@ bind('iMax', 'oMax', v => v >= 30 ? 'no limit' : String(v), v => { venue.allocat
 bind('iSp', 'oSp', v => v.toFixed(2) + ' m', v => { venue.allocation.convergeSpread = v; });
 bind('iHaze', 'oHaze', v => Math.round(v * 100) + '%', v => { haze = v; scene.fog.far = 80 - 40 * v; });
 bind('iSpeed', 'oSpeed', v => v.toFixed(1) + 'x', v => { engine.show.speed = v; });
+const iPeople = $('iPeople');
+function paintPeople() { iPeople.style.setProperty('--p', (iPeople.value / iPeople.max * 100) + '%'); $('oPeople').textContent = iPeople.value; }
+iPeople.addEventListener('input', () => {                        // more people: new ones walk in; fewer: the last ones leave
+  const n = +iPeople.value;
+  while (people.length < n) addPerson();
+  while (people.length > n) removePerson(people[people.length - 1]);
+  paintPeople();
+});
 $('kZone').addEventListener('change', () => { if (!$('kZone').checked) rings.forEach(r => { r.visible = false; }); });
 $('kCams').addEventListener('change', () => { camGroup.visible = $('kCams').checked; });
 $('kWalk').addEventListener('change', () => { walking = $('kWalk').checked; });
@@ -408,6 +416,7 @@ let last = 0, statT = 0, trkT = 0, dmxT = 0, hmT2 = 0, stopped = /[?&]stop/.test
 function updateStats() {
   const ps = engine.persons, st = engine.state;
   $('sPeople').textContent = people.length;
+  if (document.activeElement !== iPeople && +iPeople.value !== people.length) { iPeople.value = Math.min(+iPeople.max, people.length); paintPeople(); }
   $('sLit').textContent = st.filter(s => s.target !== null).length + ' of ' + st.length;
   $('sLocked').textContent = st.filter(s => s.mode === 'locked' || s.mode === 'nearest').length;
   $('sShared').textContent = st.filter(s => s.mode === 'spread').length;
@@ -436,7 +445,7 @@ function frame(ts) {
   statT += dt; if (statT > 0.25) { statT = 0; updateStats(); }
   requestAnimationFrame(frame);
 }
-resize(); scenarios.crowd(); drawDmx(); drawTracker();
+resize(); scenarios.crowd(); paintPeople(); drawDmx(); drawTracker();
 window.__wb = { engine, pipe, get people() { return people; }, scenarios, get switches() { return switches; }, get missNow() { return missNow; },
   step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) stepAll(dt); draw(); updateStats(); drawTracker(); drawDmx(); if (hmMode !== 'off') heatmap(); },
   setMap(m) { $('sMap').value = m; $('sMap').dispatchEvent(new Event('change')); }, openAll() { document.querySelectorAll('details').forEach(d => { d.open = true; }); },
