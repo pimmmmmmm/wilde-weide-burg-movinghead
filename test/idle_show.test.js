@@ -173,3 +173,34 @@ test('calm movement: heads hold on to a person longer instead of hopping, move s
   assert.ok(calm.litSamples > 200, `${calm.litSamples} swing samples`);
   assert.ok(calm.litFast / calm.litSamples < 0.3, `still bright during a swing: ${calm.litFast} of ${calm.litSamples}`);
 });
+
+test('two people who walk into, through or past each other keep their own numbers', () => {
+  let newNumbers = 0, kept = 0, runs = 0;
+  for (const kind of ['cross', 'overtake']) for (const off of [0.4, 0.8]) for (let seed = 1; seed <= 8; seed++) {
+    const pipe = new TrackingPipeline(venue(), lcg(seed)), dt = 1 / 40;
+    const A = { id: 1, x: kind === 'cross' ? -4 : -7, y: -off / 2 }, B = { id: 2, x: kind === 'cross' ? 4 : -3, y: off / 2 };
+    const near = (tr, P) => { let b = null, bd = 0.7; for (const q of tr) { const d = Math.hypot(q.x - P.x, q.y - P.y); if (d < bd) { bd = d; b = q; } } return b ? b.id : undefined; };
+    const seen = new Set(); let a0, b0, a1, b1;
+    for (let s = 0, t = 0; s < 40 * 11; s++, t += dt) {
+      if (kind === 'cross') { A.x += dt; B.x -= dt; } else { A.x = Math.min(7, -7 + 1.4 * t); B.x = -3 + 0.4 * t; }
+      const tr = pipe.step(dt, [A, B]);
+      for (const q of tr) seen.add(q.id);
+      if (t > 2.5 && t < 3) { a0 = near(tr, A) ?? a0; b0 = near(tr, B) ?? b0; }
+      if (t > 10) { a1 = near(tr, A); b1 = near(tr, B); }
+    }
+    runs++; newNumbers += Math.max(0, seen.size - 2); if (a1 === a0 && b1 === b0) kept++;
+  }
+  assert.ok(newNumbers <= 3, `${newNumbers} new numbers in ${runs} runs`);
+  assert.ok(kept / runs >= 0.8, `only ${kept} of ${runs} runs kept both numbers`);
+});
+
+test('in a crowd of 16 walking people almost nobody gets a new number', () => {
+  const v = venue(), r = lcg(7), pipe = new TrackingPipeline(v, lcg(1)), dt = 1 / 40;
+  const w = Array.from({ length: 16 }, (_, i) => ({ id: i + 1, x: (r() - 0.5) * 16, y: (r() - 0.5) * 10, tx: (r() - 0.5) * 16, ty: (r() - 0.5) * 10, v: 0.5 + r() * 0.8 }));
+  const seen = new Set();
+  for (let s = 0; s < 40 * 40; s++) {
+    for (const p of w) { const d = Math.hypot(p.tx - p.x, p.ty - p.y); if (d < 0.3) { p.tx = (r() - 0.5) * 16; p.ty = (r() - 0.5) * 10; } else { p.x += (p.tx - p.x) / d * p.v * dt; p.y += (p.ty - p.y) / d * p.v * dt; } }
+    for (const q of pipe.step(dt, w)) seen.add(q.id);
+  }
+  assert.ok(seen.size - 16 <= 6, `${seen.size - 16} new numbers among 16 people in 40 s`);
+});

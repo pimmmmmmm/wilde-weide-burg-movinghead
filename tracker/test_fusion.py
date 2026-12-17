@@ -99,6 +99,29 @@ class FusionTests(unittest.TestCase):
             people = tr.update([], 0.04)
         self.assertEqual(people, [])
 
+    def test_people_walking_into_each_other_keep_their_numbers(self):
+        rnd = random.Random(3)
+        bad = 0
+        for off in (0.0, 0.4, 0.8):
+            for _ in range(6):
+                tr = Tracker()
+                born, a_id, b_id = set(), None, None
+                for step in range(25 * 10):
+                    t = step / 25
+                    ax, bx = -4 + t, 4 - t                              # they walk through each other
+                    ay, by = -off / 2, off / 2
+                    meas = []
+                    for cam in "ABCD":
+                        for (x, y) in ((ax, ay), (bx, by)):
+                            if abs(ax - bx) < 0.9 and rnd.random() < 0.5:    # close together: half the cameras see only a blob
+                                x, y = (ax + bx) / 2, (ay + by) / 2
+                            if rnd.random() < 0.9:
+                                meas.append((x + rnd.gauss(0, 0.15), y + rnd.gauss(0, 0.15), 1.0, cam))
+                    out = tr.update(fuse(meas, 0.9), 1 / 25)
+                    born |= {p["id"] for p in out}
+                bad += max(0, len(born) - 2)
+        self.assertLessEqual(bad, 2, f"{bad} new numbers while people walked through each other")
+
 
 if __name__ == "__main__":
     unittest.main()

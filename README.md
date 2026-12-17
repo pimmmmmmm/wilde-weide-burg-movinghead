@@ -26,8 +26,8 @@ Open `index.html` (or the GitHub Pages link of this repo) to try it without any 
 | `server/index.js` | Takes people over UDP, runs the engine at 40 fps and sends Art-Net. |
 | `tracker/` | Python: people in camera images to people on the floor (YOLO, homography, merging cameras, tracking). |
 | `config/venue.json` | Everything that is specific to the venue and the fixture. |
-| `src/core/show.js`, `src/core/tracker.js` | The show scenes, and the camera model and tracker used by the simulator (same algorithm as `tracker/fusion.py`). |
-| `test/`, `tracker/test_fusion.py` | Tests. `npm test` and `python3 tracker/test_fusion.py`. |
+| `src/core/show.js`, `src/core/tracker.js` | The show scenes, and the camera model and tracker used by the simulator (same algorithm as `tracker/fusion.py`). Two people who walk into each other keep their own numbers: the cameras are matched person by person (not greedily), a pair that merges into one blob moves along with it and keeps its offsets, and an unseen person next to another waits up to 6 s. |
+| `test/`, `tracker/test_fusion.py` | Tests (they include people walking into, through and past each other, and a crowd of 16). `npm test` and `python3 tracker/test_fusion.py`. |
 
 ```
 cameras --> tracker/run_tracker.py --UDP JSON--> server/index.js --Art-Net--> node --DMX--> 30 heads
@@ -103,7 +103,7 @@ Everything is in `config/venue.json`.
 
 ## What is tested, what is not
 
-Tested (`npm test`, 32 tests, including parking and waking, every show scene within the fixture's range and speed, auto mode, and the simulated camera pipeline, and `tracker/test_fusion.py`): the allocation (lone person, two people sharing, crowds, edge flicker), the pan/tilt maths, speed limits, the DMX channel layout, the Art-Net packets and the server end to end over UDP, calibration, merging cameras and keeping person numbers while people walk.
+Tested (`npm test`, 34 tests, including parking and waking, every show scene within the fixture's range and speed, auto mode, and the simulated camera pipeline, and `tracker/test_fusion.py`): the allocation (lone person, two people sharing, crowds, edge flicker), the pan/tilt maths, speed limits, the DMX channel layout, the Art-Net packets and the server end to end over UDP, calibration, merging cameras and keeping person numbers while people walk.
 
 **Not tested: real cameras, real moving heads and real DMX hardware.** The fixture defaults are assumptions. Expect to spend the first session calibrating pan/tilt zero and the camera marks.
 

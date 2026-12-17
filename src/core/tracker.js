@@ -71,37 +71,76 @@ export function simulateDetections(people, cams, o, floor, rng = Math.random) {
 
 /** Detections of different cameras within mergeDist are one person. Two from the same camera never are. */
 export function fuse(meas, mergeDist = 0.7) {
+  // Camera by camera: the detections of one camera are matched one-to-one (optimally) to the people found so far.
+  // A greedy match goes wrong when two people stand close together: one detection ends up with the wrong person and
+  // the other detection of the same camera then becomes a ghost.
+  const byCam = new Map();
+  for (const m of meas) { if (!byCam.has(m.cam)) byCam.set(m.cam, []); byCam.get(m.cam).push(m); }
   const clusters = [];
-  for (const m of [...meas].sort((a, b) => b.w - a.w)) {
-    let best = null, bd = mergeDist;
-    for (const c of clusters) {
-      if (c.cams.has(m.cam)) continue;
-      const d = Math.hypot(m.x - c.x, m.y - c.y);
-      if (d < bd) { best = c; bd = d; }
-    }
-    if (!best) clusters.push({ x: m.x, y: m.y, w: m.w, cams: new Set([m.cam]), n: 1 });
-    else { const tw = best.w + m.w; best.x = (best.x * best.w + m.x * m.w) / tw; best.y = (best.y * best.w + m.y * m.w) / tw; best.w = tw; best.cams.add(m.cam); best.n++; }
+  for (const list of [...byCam.values()].sort((a, b) => b.length - a.length)) {
+    const free = [];
+    if (clusters.length) {
+      const n = list.length, k = clusters.length, cols = Math.max(n, k), big = 1e6;
+      // rows <= columns: pad with dummy columns that cost 'big'
+      const rowsList = n <= k ? list : null;
+      if (rowsList) {
+        const cost = list.map(m => Array.from({ length: cols }, (_, c) => { if (c >= k) return big; const d = Math.hypot(m.x - clusters[c].x, m.y - clusters[c].y); return d < mergeDist ? d : big; }));
+        hungarian(cost).forEach((c, r) => { if (c < k && cost[r][c] < big) add(clusters[c], list[r]); else free.push(list[r]); });
+      } else {
+        const cost = clusters.map(c => Array.from({ length: cols }, (_, j) => { if (j >= n) return big; const d = Math.hypot(list[j].x - c.x, list[j].y - c.y); return d < mergeDist ? d : big; }));
+        const taken = new Set();
+        hungarian(cost).forEach((j, r) => { if (j < n && cost[r][j] < big) { add(clusters[r], list[j]); taken.add(j); } });
+        list.forEach((m, j) => { if (!taken.has(j)) free.push(m); });
+      }
+    } else free.push(...list);
+    for (const m of free) clusters.push({ x: m.x, y: m.y, w: m.w, n: 1 });
   }
   return clusters.map(c => ({ x: c.x, y: c.y, n: c.n }));
+  function add(c, m) { const tw = c.w + m.w; c.x = (c.x * c.w + m.x * m.w) / tw; c.y = (c.y * c.w + m.y * m.w) / tw; c.w = tw; c.n++; }
 }
 
 /** Alpha-beta tracker with ids. A person is confirmed after confirmHits detections, and forgotten after maxAge seconds without one. */
 export class Tracker {
   constructor(o = {}) {
     this.gate = o.gate ?? 1.2; this.alpha = o.alpha ?? 0.55; this.beta = o.beta ?? 0.15;
-    this.dupDist = o.dupDist ?? 0.5; this.confirmHits = o.confirmHits ?? 3; this.maxAge = o.maxAge ?? 1.0; this.maxSpeed = o.maxSpeed ?? 4;
+    this.dupDist = o.dupDist ?? 0.5; this.dupHits = o.dupHits ?? 15; this.crossAge = o.crossAge ?? 6; this.crossDist = o.crossDist ?? 1.0; this.maxGroup = o.maxGroup ?? 2; this.confirmHits = o.confirmHits ?? 3; this.maxAge = o.maxAge ?? 1.0; this.maxSpeed = o.maxSpeed ?? 4;
     this.tracks = []; this.next = 1;
   }
   update(dets, dt) {
     for (const t of this.tracks) { t.x += t.vx * dt; t.y += t.vy * dt; }
     const usedT = new Set(), usedD = new Set(), pairs = [];
-    if (this.tracks.length && dets.length) {
-      const T = this.tracks, n = T.length, m = dets.length, big = 1e6;
+    // People who stand or walk right next to each other: when the cameras see fewer blobs than there are people in the group,
+    // the people have merged into one blob. Then the whole group moves along with the blob and every person keeps their own
+    // offset inside it, so everybody still has the right number when they part again.
+    const T0 = this.tracks, grp = T0.map((_, i) => i);
+    const root = i => { while (grp[i] !== i) i = grp[i] = grp[grp[i]]; return i; };
+    for (let a = 0; a < T0.length; a++) for (let b = a + 1; b < T0.length; b++)
+      if (T0[a].confirmed && T0[b].confirmed && Math.hypot(T0[a].x - T0[b].x, T0[a].y - T0[b].y) < this.crossDist) grp[root(a)] = root(b);
+    const groups = new Map(); T0.forEach((_, i) => { const r = root(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); });
+    for (const idx of groups.values()) {
+      if (idx.length < 2 || idx.length > this.maxGroup) continue;      // only small groups: in a crowd everybody is near somebody
+      const D = []; dets.forEach((d, j) => { if (!usedD.has(j) && idx.some(i => Math.hypot(T0[i].x - d.x, T0[i].y - d.y) < this.gate)) D.push(j); });
+      if (D.length === 0 || D.length >= idx.length) continue;                          // nothing seen, or everybody has their own blob: normal matching
+      const cx = idx.reduce((a, i) => a + T0[i].x, 0) / idx.length, cy = idx.reduce((a, i) => a + T0[i].y, 0) / idx.length;
+      const dx = D.reduce((a, j) => a + dets[j].x, 0) / D.length - cx, dy = D.reduce((a, j) => a + dets[j].y, 0) / D.length - cy;
+      // The longest known people in the group take the blobs; the others keep walking along with them unseen, for a limited time only
+      // (so a ghost that keeps close to a real person cannot be kept alive for ever).
+      const order = [...idx].sort((a, b) => T0[b].hits - T0[a].hits);
+      order.forEach((i, rank) => {
+        const t = T0[i]; t.x += this.alpha * dx; t.y += this.alpha * dy; t.vx *= 0.97; t.vy *= 0.97; usedT.add(i);
+        if (rank < D.length) { t.hits++; t.missed = 0; t.hidden = false; } else { t.missed += dt; t.hidden = true; }
+      });
+      D.forEach(j => usedD.add(j));
+    }
+    const rows = [], colsIdx = [];
+    T0.forEach((_, i) => { if (!usedT.has(i)) rows.push(i); }); dets.forEach((_, j) => { if (!usedD.has(j)) colsIdx.push(j); });
+    if (rows.length && colsIdx.length) {
+      const n = rows.length, m = colsIdx.length, big = 1e6;
       // rows <= columns for the Hungarian method: pad with dummy columns that cost 'big'
       const cols = Math.max(n, m);
-      const cost = T.map(t => Array.from({ length: cols }, (_, j) => { if (j >= m) return big; const d = Math.hypot(t.x - dets[j].x, t.y - dets[j].y); return d > this.gate ? big : d; }));
+      const cost = rows.map(i => Array.from({ length: cols }, (_, c) => { if (c >= m) return big; const t = T0[i], d = dets[colsIdx[c]], dd = Math.hypot(t.x - d.x, t.y - d.y); return dd > this.gate ? big : dd; }));
       const asg = hungarian(cost);
-      asg.forEach((j, i) => { if (j < m && cost[i][j] < big) pairs.push([i, j]); });
+      asg.forEach((c, r) => { if (c < m && cost[r][c] < big) pairs.push([rows[r], colsIdx[c]]); });
     }
     for (const [i, j] of pairs) {
       const t = this.tracks[i], d = dets[j], rx = d.x - t.x, ry = d.y - t.y;
@@ -113,15 +152,25 @@ export class Tracker {
       }
       t.hits++; t.missed = 0; if (t.hits >= this.confirmHits) t.confirmed = true;
     }
-    this.tracks.forEach((t, i) => { if (!usedT.has(i)) { t.missed += dt; t.vx *= 0.9; t.vy *= 0.9; } });
+    // a track without a detection: when another person stands right next to it, the two were most likely merged into one blob
+    // (people walking into or past each other). Then it keeps walking on its way and waits much longer, so it still has its own number when they part.
+    this.tracks.forEach((t, i) => {
+      if (usedT.has(i)) return;
+      t.missed += dt;
+      const hidden = t.confirmed && this.tracks.some(o => o !== t && o.confirmed && Math.hypot(o.x - t.x, o.y - t.y) < this.crossDist);
+      t.hidden = hidden; if (hidden) t.hiddenFor = (t.hiddenFor || 0) + dt;
+      const k = hidden ? 0.985 : 0.9; t.vx *= k; t.vy *= k;
+    });
     dets.forEach((d, j) => { if (!usedD.has(j)) this.tracks.push({ id: this.next++, x: d.x, y: d.y, vx: 0, vy: 0, hits: 1, missed: 0, confirmed: false, born: true }); });
-    this.tracks = this.tracks.filter(t => t.missed <= (t.confirmed ? this.maxAge : 0.3));
-    // one person that was split in two by the cameras: the younger track goes
+    this.tracks = this.tracks.filter(t => t.missed <= (t.confirmed ? (t.hidden ? this.crossAge : this.maxAge) : 0.3));
+    // one person that was split in two by the cameras: a track that was only just born right next to an older one goes.
+    // Two people who both have been tracked for a while are never merged, however close they stand.
     const dup = new Set();
     for (let a = 0; a < this.tracks.length; a++) for (let b = a + 1; b < this.tracks.length; b++) {
       const A = this.tracks[a], B = this.tracks[b];
       if (dup.has(A) || dup.has(B) || Math.hypot(A.x - B.x, A.y - B.y) > this.dupDist) continue;
-      dup.add(A.hits >= B.hits ? B : A);
+      const young = A.hits >= B.hits ? B : A;
+      if (young.hits < this.dupHits) dup.add(young);
     }
     if (dup.size) this.tracks = this.tracks.filter(t => !dup.has(t));
     return this.tracks.filter(t => t.confirmed).map(t => ({ id: t.id, x: t.x, y: t.y, vx: t.vx, vy: t.vy }));
