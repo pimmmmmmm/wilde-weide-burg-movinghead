@@ -1,0 +1,5 @@
+numpy
+scipy
+opencv-python
+# the detector; without it run_tracker.py falls back on the much weaker OpenCV HOG people detector
+ultralytics

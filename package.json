@@ -1,0 +1,16 @@
+{
+  "name": "wildeburg-movinghead-tracker",
+  "version": "0.1.0",
+  "description": "30 moving heads on a truss that follow the people below. One person in a head's radius: several heads lock on. Several people: attention is spread.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "build": "node sim/build.mjs",
+    "server": "node server/index.js",
+    "server:sim": "node server/index.js --sim-people 12"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,103 @@
+# Wildeburg moving head tracker
+
+30 moving heads hang on a truss above the floor. Cameras follow the people below, and the lights follow the people.
+
+**The rule, per head:** look at the people inside the radius of that head on the floor.
+
+- **Exactly one person** in reach: the head locks on them. A person alone in a corner gets every head that reaches them, so many beams cross on one person.
+- **Several people** in reach: the head picks one of them, and the heads divide themselves over the people so everybody gets about the same number of beams, and nobody is left dark while another gets ten.
+- **Nobody** in reach: the head stays in an ambient position (straight down, dimmed).
+
+Open `index.html` (or the GitHub Pages link of this repo) to try it without any hardware: add people, drag them around, let a crowd walk, change the radius.
+
+## What is in here
+
+| Folder | What |
+| --- | --- |
+| `src/core/` | The allocation, the pan/tilt calculation for hanging fixtures, the DMX packing and the Art-Net packet. Plain JavaScript, used by the simulator and by the server. |
+| `sim/` | The 3D simulator. `node sim/build.mjs` builds it into one `index.html`. |
+| `server/index.js` | Takes people over UDP, runs the engine at 40 fps and sends Art-Net. |
+| `tracker/` | Python: people in camera images to people on the floor (YOLO, homography, merging cameras, tracking). |
+| `config/venue.json` | Everything that is specific to the venue and the fixture. |
+| `test/`, `tracker/test_fusion.py` | Tests. `npm test` and `python3 tracker/test_fusion.py`. |
+
+```
+cameras --> tracker/run_tracker.py --UDP JSON--> server/index.js --Art-Net--> node --DMX--> 30 heads
+                                                      ^
+                                                      same engine as the simulator
+```
+
+## Quick start
+
+```bash
+npm install
+npm test
+node sim/build.mjs                 # builds index.html
+node server/index.js --sim-people 12 --dry        # 12 walking people, nothing is sent
+node server/index.js --sim-people 12              # the same, with Art-Net on the network
+```
+
+With cameras:
+
+```bash
+pip install -r tracker/requirements.txt
+cp tracker/cameras.example.json tracker/cameras.json     # fill in the camera addresses
+python3 tracker/calibrate.py --camera A --source rtsp://... --marks "-6,-4 6,-4 6,4 -6,4"   # once per camera
+python3 tracker/run_tracker.py                            # sends people to the server
+node server/index.js
+```
+
+Without cameras you can test the whole chain: `python3 tracker/run_tracker.py --demo 8`.
+
+## Setting it up for the real venue
+
+Everything is in `config/venue.json`.
+
+**Truss.** `truss` generates lines of heads: 5 lines of 6 heads, 3 m apart, at 6.5 m, centred on `[0, 0]`. For an irregular rig give an explicit `heads` list instead, with a position per head. Coordinates are metres, x and y along the floor, z up. Floor size is under `floor`. The people the tracker sends must use the same coordinates, so choose where 0,0 is (the centre under the truss is easiest) and measure the calibration marks from there.
+
+**DMX.** The default fixture has 16 channels, so 30 heads fit in one universe (480 channels). Head 1 starts on address 1, head 2 on 17, and so on. Set the same start addresses on the fixtures. Pan and tilt are 16 bit. Under `fixture.channels` you give the channel numbers of your own fixture, and under `fixture.fixed` the channels that must always have one value (shutter open, speed fastest). **Check this against the manual of the actual moving head before anything is switched on.**
+
+**Pan and tilt zero.** This is the one thing that has to be calibrated on the real fixtures. `panZero` and `tiltZero` say at which DMX angle the head looks straight down, `panDir` and `tiltDir` (1 or -1) say whether a higher value turns it the way the maths expects, and `mountYaw` is how a head is turned on the truss. Calibrate with one head: point it straight down and read off the angles, then point it at a floor mark and check the beam lands on it. In the simulator you see what the numbers do, but not what the real head does.
+
+**Network.** `artnet.host` is the broadcast address by default. For one node use its address, or `--host 192.168.x.x`. `universeBase` shifts the universe numbers. QLC+ or any Art-Net monitor shows what is sent.
+
+## Cameras
+
+- Mount them high and from several sides, so people hide behind each other for one camera but not for all. Four in the corners is a good start for this floor. Every spot on the floor should be seen by at least two.
+- A dark venue with moving lights is the hard case for ordinary cameras. Use **infrared cameras** with IR lamps (the lights hardly emit IR, and a person is well lit for them), or cameras with a good low-light sensor.
+- Calibration: lay out four or more marks per camera on the floor, measure them, click them in the image (`calibrate.py`). The error it prints should be under 0.1 m.
+- The foot point (bottom middle of the box around a person) is mapped to the floor. A person who is partly hidden gives a foot point that is too far away, which is why detections of nearer cameras count for more, and why more cameras help.
+- YOLO (`ultralytics`) is the detector. A CPU is enough for a few cameras at a few frames per second with `yolov8n`. A GPU makes it smooth. Without ultralytics it falls back on the OpenCV HOG detector, which is poor.
+
+## Tuning (`zone` and `allocation`)
+
+| Setting | Effect |
+| --- | --- |
+| `zone.radius` | How far a head looks, on the floor. Bigger: more beams on lone people and more sharing. |
+| `zone.leaveFactor` | A person who is just out of the radius stays counted a bit longer, so heads do not flicker at the edge. |
+| `zone.aimHeight` | Height of the point the beam aims at (about chest). |
+| `allocation.loadWeight` | How strongly heads spread over people. Higher: more even. Lower: heads prefer the nearest person. |
+| `allocation.stickiness`, `minDwell` | A head stays on a person for at least `minDwell` seconds, unless something is clearly wrong. Higher: calmer lights. |
+| `allocation.fairness` | Pulls attention towards people who got little. With more people than heads it makes the attention rotate. |
+| `allocation.convergeSpread` | When several heads aim at one person they aim at a small circle around them, so there is a crown of beams and not one dot. |
+| `allocation.lead` | Seconds the heads look ahead of a walking person. |
+| `fixture.panSpeed`, `tiltSpeed` | The fastest the heads may turn (degrees per second). Set them to what your fixture can do. |
+
+## How it works in a few lines
+
+1. The tracker gives every person a position and a speed. The server ignores input older than `input.timeoutMs`: the heads go to ambient when the tracker is quiet.
+2. A head counts the people inside its radius (with hysteresis). One: locked. Several: it takes part in sharing. None: ambient.
+3. For all sharing heads together the best assignment of heads to people is solved with the Hungarian algorithm, where every extra beam on the same person costs more than the one before. That gives an even division and is fast for 30 heads.
+4. The aim point goes through a pan/tilt calculation for a hanging fixture. Of the possible solutions (the head can also flip over) the one that is quickest to reach is taken, and turning is limited to the real speed of the head.
+
+## What is tested, what is not
+
+Tested (`npm test`, 18 tests, and `tracker/test_fusion.py`): the allocation (lone person, two people sharing, crowds, edge flicker), the pan/tilt maths, speed limits, the DMX channel layout, the Art-Net packets and the server end to end over UDP, calibration, merging cameras and keeping person numbers while people walk.
+
+**Not tested: real cameras, real moving heads and real DMX hardware.** The fixture defaults are assumptions. Expect to spend the first session calibrating pan/tilt zero and the camera marks.
+
+## Safety
+
+Moving heads on a truss over people: use a proper rig with safeties on every fixture, and have it checked by someone who is allowed to. Do not run the lights at people's eyes at close range; the aim point is at chest height on purpose. Keep a way to blackout that does not depend on this software (the server sends zero dimmers when it is stopped, but a crashed computer sends nothing).
+
+&copy; 2026 Pim Brueren, [pimbrueren.com](https://pimbrueren.com)

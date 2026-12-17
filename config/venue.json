@@ -1,0 +1,52 @@
+{
+  "name": "Wildeburg",
+  "_note": "All lengths in metres. x and y run along the floor, z is up. Edit this file to match the real truss and fixtures.",
+  "floor": { "minX": -9, "maxX": 9, "minY": -6, "maxY": 6 },
+  "truss": {
+    "_note": "Parallel truss lines along x. Heads hang on them at equal spacing. Replace by an explicit 'heads' list for an irregular rig.",
+    "lines": 5,
+    "headsPerLine": 6,
+    "lineSpacing": 3.0,
+    "headSpacing": 3.0,
+    "height": 6.5,
+    "centre": [0, 0]
+  },
+  "zone": {
+    "radius": 6.0,
+    "leaveFactor": 1.15,
+    "aimHeight": 1.0
+  },
+  "allocation": {
+    "distanceWeight": 1.0,
+    "loadWeight": 1.5,
+    "stickiness": 0.5,
+    "minDwell": 1.2,
+    "fairness": 0.15,
+    "fallback": "ambient",
+    "convergeSpread": 0.35,
+    "lead": 0.12
+  },
+  "motion": { "aimTau": 0.12 },
+  "fixture": {
+    "name": "Generic hanging spot, 16-bit pan and tilt",
+    "panRange": 540,
+    "tiltRange": 270,
+    "panSpeed": 200,
+    "tiltSpeed": 140,
+    "panZero": 270,
+    "tiltZero": 135,
+    "panDir": 1,
+    "tiltDir": 1,
+    "mountYaw": 0,
+    "beamAngle": 12,
+    "channelCount": 16,
+    "channels": {
+      "pan": 1, "panFine": 2, "tilt": 3, "tiltFine": 4,
+      "dimmer": 6, "red": 8, "green": 9, "blue": 10
+    },
+    "fixed": { "5": 0, "7": 255, "11": 0, "12": 0, "13": 0, "14": 0, "15": 0, "16": 0 },
+    "_fixedNote": "Channels that are set to one value for ever, for example the shutter open (7) and speed fastest (5)."
+  },
+  "artnet": { "host": "255.255.255.255", "port": 6454, "fps": 40, "universeBase": 0 },
+  "input": { "udpPort": 7700, "timeoutMs": 1500 }
+}

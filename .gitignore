@@ -1,0 +1,6 @@
+node_modules/
+__pycache__/
+*.pyc
+tracker/cameras.json
+tracker/calibration/
+.DS_Store

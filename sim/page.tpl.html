@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wildeburg moving heads</title>
+<meta name="description" content="Simulator for 30 moving heads on a truss that follow the people below. One person in a head's radius: several heads lock on. Several people: the attention is spread.">
+<style>
+:root{--ink:#16181a;--muted:#636b73;--line:#d3d7db;--paper:#f4f5f6;--panel:#fff;--sans:"Helvetica Neue",Helvetica,Arial,sans-serif;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:13px/1.45 var(--sans);-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+h1,h2{margin:0;font-weight:700}
+.bar{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.bar h1{font-size:14px}
+.bar span{color:var(--muted)}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 320px}
+.viewport{position:relative;background:#05070d;height:min(74vh,720px);min-height:360px;overflow:hidden}
+#gl{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#gl.over{cursor:pointer}
+.hint{position:absolute;left:12px;top:10px;max-width:min(62%,360px);font-size:12px;line-height:1.35;color:#c9d3e3;background:rgba(7,10,18,.72);border:1px solid #2a3445;border-radius:3px;padding:6px 9px;pointer-events:none;transition:opacity .8s}
+.hint.gone{opacity:0}
+.views{position:absolute;right:12px;bottom:10px;display:flex;gap:6px}
+.side{background:var(--panel);border-left:1px solid var(--line);overflow:auto;max-height:min(74vh,720px)}
+.blk{padding:14px 16px;border-bottom:1px solid var(--line)}
+.blk:last-child{border-bottom:0}
+.blk h2{font-size:12px;color:var(--muted);font-weight:400;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.opt{display:flex;align-items:center;gap:8px;padding:3px 0;cursor:pointer}
+.opt input{margin:0;accent-color:var(--ink);width:15px;height:15px}
+.sl{margin-bottom:12px}
+.sl:last-child{margin-bottom:0}
+.sl .row{margin-bottom:5px}
+.sl output{font-variant-numeric:tabular-nums}
+input[type=range]{--p:50%;-webkit-appearance:none;appearance:none;display:block;width:100%;height:24px;margin:0;border:1px solid #aab1b8;border-radius:2px;cursor:ew-resize;background:linear-gradient(to right,#c3c9cf var(--p),#eceef0 var(--p))}
+input[type=range]::-webkit-slider-runnable-track{height:22px;background:transparent}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:5px;height:22px;background:var(--ink);border:0;border-radius:0}
+input[type=range]::-moz-range-track{height:22px;background:transparent}
+input[type=range]::-moz-range-thumb{width:5px;height:22px;background:var(--ink);border:0;border-radius:0}
+input:focus-visible,button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+dl{margin:0}
+dl>div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #eceef0}
+dl>div:last-child{border-bottom:0}
+dt{color:var(--muted)}
+dd{margin:0;font-variant-numeric:tabular-nums;text-align:right}
+.btns{display:flex;gap:6px;flex-wrap:wrap}
+.b{background:#fff;border:1px solid #9aa1a8;border-radius:3px;padding:6px 10px;cursor:pointer}
+.b:hover{background:#f0f1f2}
+.views .b{padding:3px 9px;font-size:12px}
+.views .b.on{background:var(--ink);border-color:#fff;color:#fff}
+.note{margin:8px 0 0;color:var(--muted);font-size:12px}
+.rule{margin:0 0 6px;font-size:12px;color:#2c3034}
+.rule b{font-weight:700}
+.plist{list-style:none;margin:0;padding:0;max-height:200px;overflow:auto}
+.plist li{display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid #eceef0}
+.plist i{width:10px;height:10px;border-radius:50%;flex:none}
+.plist .n{flex:1}
+.plist .m{color:var(--muted);font-size:12px}
+footer{display:flex;justify-content:space-between;padding:12px 16px;color:var(--muted);font-size:12px}
+footer a{color:inherit}
+@media (max-width:860px){.wrap{grid-template-columns:1fr}.side{border-left:0;border-top:1px solid var(--line);max-height:none}.viewport{height:62vh}}
+</style>
+</head>
+<body>
+<header class="bar"><h1>Wildeburg moving heads</h1><span>30 heads on a truss follow the people below</span></header>
+<div class="wrap">
+  <section class="viewport" id="sheet">
+    <canvas id="gl" aria-label="A truss with 30 moving heads above a floor. People walk on the floor and the heads aim their beams at them. Drag a person to move them, drag the background to turn the view, scroll to zoom."></canvas>
+    <div class="hint" id="hint">Drag a person to move them. Double-click the floor to add one, right-click a person to remove them. Drag the background to turn the view.</div>
+    <div class="views"><button class="b on" id="vFront" type="button">Front</button><button class="b" id="vTop" type="button">From above</button><button class="b" id="vFloor" type="button">From the floor</button></div>
+  </section>
+  <aside class="side">
+    <section class="blk"><h2>Rule</h2>
+      <p class="rule"><b>One person</b> in the radius of a head: the head locks on them, so a person who is alone gets many beams.</p>
+      <p class="rule"><b>Several people</b> in the radius: the heads divide themselves over those people.</p>
+      <p class="rule"><b>Nobody</b> in the radius: the head sweeps slowly and dim.</p>
+    </section>
+    <section class="blk"><h2>Now</h2>
+      <dl>
+        <div><dt>People</dt><dd id="sPeople">-</dd></div>
+        <div><dt>Heads on someone</dt><dd id="sLit">-</dd></div>
+        <div><dt>Heads locked on a lone person</dt><dd id="sLocked">-</dd></div>
+        <div><dt>Heads sharing their attention</dt><dd id="sShared">-</dd></div>
+      </dl>
+    </section>
+    <section class="blk"><h2>Radius around each head</h2>
+      <div class="sl"><div class="row"><label for="iR">Radius</label><output id="oR"></output></div><input id="iR" type="range" min="2" max="12" step="0.5" value="6"></div>
+      <div class="sl"><div class="row"><label for="iSp">Beams on one person spread over</label><output id="oSp"></output></div><input id="iSp" type="range" min="0" max="1.5" step="0.05" value="0.35"></div>
+      <label class="opt"><input type="checkbox" id="kZone">Show the radius of every head</label>
+    </section>
+    <section class="blk"><h2>People</h2>
+      <div class="btns"><button class="b" id="bAdd" type="button">Add</button><button class="b" id="bAlone" type="button">One person</button><button class="b" id="bTwo" type="button">Two people</button><button class="b" id="bGroup" type="button">Group and one alone</button><button class="b" id="bCrowd" type="button">Crowd</button></div>
+      <label class="opt" style="margin-top:8px"><input type="checkbox" id="kWalk" checked>People walk around</label>
+      <ul class="plist" id="pList" style="margin-top:8px"></ul>
+    </section>
+    <section class="blk"><h2>Rig</h2>
+      <dl>
+        <div><dt>Heads</dt><dd id="rHeads">-</dd></div>
+        <div><dt>Truss height</dt><dd id="rH">-</dd></div>
+        <div><dt>Pan and tilt speed</dt><dd id="rSpd">-</dd></div>
+      </dl>
+      <p class="note">The beams use the same pan and tilt as the DMX output, including the speed of the fixture.</p>
+    </section>
+  </aside>
+</div>
+<footer><a href="https://pimbrueren.com">pimbrueren.com</a><span>&copy; 2026 Pim Brueren</span></footer>
+<script>/*__THREE__*/</script>
+<script>/*__APP__*/</script>
+</body>
+</html>
