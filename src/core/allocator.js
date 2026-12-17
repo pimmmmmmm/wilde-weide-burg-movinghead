@@ -78,7 +78,7 @@ export class Allocator {
         if (!this.members[i].has(col.id)) return BIG;
         const d = dist[i][idx.get(col.id)] / R;
         let c = cfg.distanceWeight * d + cfg.loadWeight * ((load.get(col.id) || 0) + col.j);
-        if (col.j === 0) c -= cfg.fairness * Math.min(10, t - this.lastServed.get(col.id));
+        if (col.j === 0) c -= cfg.fairness * Math.min(30, t - this.lastServed.get(col.id));
         if (this.prev[i] === col.id) c -= cfg.stickiness * (t - this.since[i] < cfg.minDwell ? 6 : 1);
         return c;
       }));

@@ -24,14 +24,14 @@ test('people sent over UDP end up as beams on them', async () => {
   await new Promise(r => rx.bind(0, '127.0.0.1', r));
   rx.on('message', m => packets.push(m));
   const inPort = 17700 + Math.floor(Math.random() * 200);
-  const child = spawn(process.execPath, ['server/index.js', '--host', '127.0.0.1', '--port', String(rx.address().port), '--input-port', String(inPort), '--seconds', '3'], { cwd: new URL('..', import.meta.url).pathname });
+  const child = spawn(process.execPath, ['server/index.js', '--host', '127.0.0.1', '--port', String(rx.address().port), '--input-port', String(inPort), '--seconds', '5'], { cwd: new URL('..', import.meta.url).pathname });
   await new Promise(r => setTimeout(r, 700));
   const tx = dgram.createSocket('udp4');
   const t0 = Date.now();
-  while (Date.now() - t0 < 1800) { tx.send(JSON.stringify({ people: [{ id: 1, x: 0, y: 0 }] }), inPort, '127.0.0.1'); await new Promise(r => setTimeout(r, 30)); }
+  while (Date.now() - t0 < 3200) { tx.send(JSON.stringify({ people: [{ id: 1, x: 0, y: 0 }] }), inPort, '127.0.0.1'); await new Promise(r => setTimeout(r, 30)); }
   tx.close();
   await new Promise(r => child.on('exit', r)); rx.close();
-  const mid = packets[Math.floor(packets.length * 0.55)];
+  const mid = packets[Math.floor(packets.length * 0.75)];
   const bright = []; for (let h = 0; h < 30; h++) bright.push(mid[18 + h * 16 + 5]);
   const lit = bright.filter(v => v > 200).length;
   assert.equal(lit, 4, `${lit} heads at full light: ${bright.join(' ')}`);         // a lone person gets four heads

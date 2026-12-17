@@ -220,6 +220,7 @@ bind('iR', 'oR', v => v.toFixed(1) + ' m', v => { venue.zone.radius = v; reachDi
 bind('iMax', 'oMax', v => v >= 30 ? 'no limit' : String(v), v => { venue.allocation.maxPerPerson = v >= 30 ? null : v; });
 bind('iSp', 'oSp', v => v.toFixed(2) + ' m', v => { venue.allocation.convergeSpread = v; });
 bind('iHaze', 'oHaze', v => Math.round(v * 100) + '%', v => { haze = v; scene.fog.far = 80 - 40 * v; });
+bind('iCalm', 'oCalm', v => v === 0 ? 'off (fastest)' : Math.round(v * 100) + '%', v => { venue.motion.calm = v; });
 bind('iSpeed', 'oSpeed', v => v.toFixed(1) + 'x', v => { engine.show.speed = v; });
 const iPeople = $('iPeople');
 function paintPeople() { iPeople.style.setProperty('--p', (iPeople.value / iPeople.max * 100) + '%'); $('oPeople').textContent = iPeople.value; }
@@ -237,6 +238,7 @@ $('bAlone').addEventListener('click', scenarios.alone); $('bTwo').addEventListen
 $('bGroup').addEventListener('click', scenarios.group); $('bCrowd').addEventListener('click', scenarios.crowd);
 $('rHeads').textContent = engine.heads.length; $('rH').textContent = venue.truss.height.toFixed(1) + ' m'; $('rSpd').textContent = fx.panSpeed + ' and ' + fx.tiltSpeed + ' deg/s';
 $('sScene').innerHTML = ['playlist', ...SCENES].map(k => `<option value="${k}">${SCENE_NAMES[k]}</option>`).join('');
+$('iCalm').value = venue.motion.calm ?? 0; $('iCalm').dispatchEvent(new Event('input'));
 $('sMode').value = engine.show.mode; $('sScene').value = engine.show.scene || 'playlist'; $('sIdle').value = (venue.idle && venue.idle.mode) || 'park';
 $('sMode').addEventListener('change', () => { engine.show.mode = $('sMode').value; });
 $('sScene').addEventListener('change', () => { engine.show.scene = $('sScene').value; engine.showTime = 0; });

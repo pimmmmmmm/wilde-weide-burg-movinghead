@@ -91,6 +91,7 @@ Everything is in `config/venue.json`.
 | `allocation.convergeSpread` | When several heads aim at one person they aim at a small circle around them, so there is a crown of beams and not one dot. |
 | `allocation.lead` | Seconds the heads look ahead of a walking person. |
 | `idle.mode`, `idle.parkNadir` | What a head does with nobody in reach: `park` (dark, tilted up; `parkNadir` is the angle from straight down, 90 is level, 135 is the most the fixture can do) or `dim`. |
+| `motion.calm` | 0 to 1, how relaxed the heads move (0.7). Higher: heads hold on to a person longer instead of hopping to a slightly better one, lower top speed, soft starts and stops, and the light dips while a head swings far to somebody else. 0 is as fast as the fixture can go. |
 | `fixture.panSpeed`, `tiltSpeed` | The fastest the heads may turn (degrees per second). Set them to what your fixture can do. |
 
 ## How it works in a few lines
@@ -102,7 +103,7 @@ Everything is in `config/venue.json`.
 
 ## What is tested, what is not
 
-Tested (`npm test`, 31 tests, including parking and waking, every show scene within the fixture's range and speed, auto mode, and the simulated camera pipeline, and `tracker/test_fusion.py`): the allocation (lone person, two people sharing, crowds, edge flicker), the pan/tilt maths, speed limits, the DMX channel layout, the Art-Net packets and the server end to end over UDP, calibration, merging cameras and keeping person numbers while people walk.
+Tested (`npm test`, 32 tests, including parking and waking, every show scene within the fixture's range and speed, auto mode, and the simulated camera pipeline, and `tracker/test_fusion.py`): the allocation (lone person, two people sharing, crowds, edge flicker), the pan/tilt maths, speed limits, the DMX channel layout, the Art-Net packets and the server end to end over UDP, calibration, merging cameras and keeping person numbers while people walk.
 
 **Not tested: real cameras, real moving heads and real DMX hardware.** The fixture defaults are assumptions. Expect to spend the first session calibrating pan/tilt zero and the camera marks.
 

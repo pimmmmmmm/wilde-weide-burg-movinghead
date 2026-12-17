@@ -36,7 +36,9 @@
     "maxPerPerson": 4
   },
   "motion": {
-    "aimTau": 0.12
+    "aimTau": 0.12,
+    "calm": 0.7,
+    "_note": "calm 0..1: how relaxed the heads move. 0 is as fast as the fixture can go, 1 is slow and soft: lower top speed, soft starts and stops, longer on one person, and the light dips while a head swings to somebody else."
   },
   "idle": {
     "_note": "What a head does when nobody is in its radius. 'park': dimmer off and tilted up (parkNadir is the angle from straight down, 90 is level, max 135). 'dim': sweep slowly under the head at 20%.",

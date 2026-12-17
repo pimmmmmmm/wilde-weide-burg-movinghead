@@ -9,6 +9,14 @@ function hsv(h, s, v) {
   const i = Math.floor(h * 6) % 6, f = h * 6 - Math.floor(h * 6), p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
   return [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][i];
 }
+// Moves an angle towards a goal with a limited speed and a limited acceleration: starts soft, brakes in time, never overshoots.
+function glide(cur, want, v, vmax, amax, dt) {
+  const err = want - cur;
+  let vt = Math.sign(err) * Math.min(vmax, Math.sqrt(2 * amax * 0.6 * Math.abs(err)), Math.abs(err) / dt);
+  v += clamp(vt - v, -amax * dt, amax * dt);
+  return [cur + v * dt, v];
+}
+
 export function personColour(id) { return hsv((id * 0.61803398875) % 1, 0.55, 1); }
 
 export class Engine {
@@ -41,6 +49,8 @@ export class Engine {
     this.time += dt; const t = this.time;
     const lead = al.lead || 0;
     const pts = people.map(p => ({ id: p.id, x: p.x + (p.vx || 0) * lead, y: p.y + (p.vy || 0) * lead }));
+    const calm = clamp(venue.motion.calm ?? 0, 0, 1);               // 0: as fast as the fixture can, 1: slow and soft
+    this.allocator.cfg = { ...al, minDwell: al.minDwell * (1 + 2 * calm), stickiness: al.stickiness * (1 + 5 * calm) };
     const res = this.allocator.update(pts, t);
     const byId = new Map(pts.map(p => [p.id, p]));
 
@@ -52,9 +62,10 @@ export class Engine {
     const showing = this.showing, idle = venue.idle || { mode: 'dim' };
     let frames = null;
     if (showing) { this.showTime += dt * (this.show.speed || 1); frames = showFrame(this.showTime, this.heads, this.show, this.layout); this.scene = frames[0].scene; } else this.scene = null;
-    const kAim = 1 - Math.exp(-dt / venue.motion.aimTau);
+    const kAim = 1 - Math.exp(-dt / (venue.motion.aimTau * (1 + 2.5 * calm)));
+    const vFrac = 1 - 0.5 * calm, accel = 2400 - 2160 * calm;
     this.state.forEach((s, i) => {
-      const h = this.heads[i], r = res[i], was = s.mode;
+      const h = this.heads[i], r = res[i], was = s.mode, prevTarget = s.target;
       let goal = null, dimGoal, colGoal, park = false, mode = r.mode;
       if (showing) {
         const f = frames[i]; goal = f.aim; dimGoal = f.dimmer; colGoal = f.rgb; mode = 'show';
@@ -80,15 +91,15 @@ export class Engine {
         for (let c = 0; c < 3; c++) s.aim[c] += (goal[c] - s.aim[c]) * kAim;
         const want = aimAngles(h.pos, s.aim, fx, { pan: s.pan, tilt: s.tilt });
         wantPan = want.pan; wantTilt = want.tilt;
-        if (was === 'parked') s.waking = true;                 // coming out of park: the light stays off until the beam is near its place
+        if (was === 'parked' || (calm > 0 && !showing && r.personId !== null && prevTarget !== null && r.personId !== prevTarget)) s.waking = true;   // out of park, or on to somebody else: the light dips while the head swings
         if (s.waking) {
           const w = beamDirection(wantPan, wantTilt, fx), d = s.dir;
           const err = Math.acos(clamp(w[0] * d[0] + w[1] * d[1] + w[2] * d[2], -1, 1)) / DEG;
-          if (err < 8) s.waking = false; else dimGoal *= clamp(1 - (err - 8) / 40, 0, 1);
+          if (err < 8) s.waking = false; else dimGoal *= clamp(1 - (err - 8) / (40 - 20 * calm), 0, 1);
         }
       }
-      s.pan += clamp(wantPan - s.pan, -fx.panSpeed * dt, fx.panSpeed * dt);
-      s.tilt += clamp(wantTilt - s.tilt, -fx.tiltSpeed * dt, fx.tiltSpeed * dt);
+      [s.pan, s.vpan] = glide(s.pan, wantPan, s.vpan || 0, fx.panSpeed * vFrac, accel, dt);
+      [s.tilt, s.vtilt] = glide(s.tilt, wantTilt, s.vtilt || 0, fx.tiltSpeed * vFrac, accel * 0.7, dt);
       s.dir = beamDirection(s.pan, s.tilt, fx);
       const kd = 1 - Math.exp(-dt / (dimGoal > s.dimmer ? 0.12 : 0.35));
       s.dimmer += (dimGoal - s.dimmer) * kd;

@@ -107,6 +107,7 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
         <div><label for="sMode">What the heads do</label><select id="sMode"><option value="follow">Follow the people</option><option value="show">Show</option><option value="auto">Auto: show when the floor is empty</option></select></div>
         <div><label for="sScene">Show</label><select id="sScene"></select></div>
       </div>
+      <div class="sl"><div class="row"><label for="iCalm">Calm movement</label><output id="oCalm"></output></div><input id="iCalm" type="range" min="0" max="1" step="0.05" value="0.7"></div>
       <div class="sl"><div class="row"><label for="iSpeed">Show speed</label><output id="oSpeed"></output></div><input id="iSpeed" type="range" min="0.5" max="2" step="0.1" value="1"></div>
       <div class="two"><div><label for="sIdle">A head with nobody in its radius</label><select id="sIdle"><option value="park">Light off, tilted up</option><option value="dim">Dim, sweeping under the head</option></select></div><div><label>Playing</label><div id="sNow" style="padding:5px 0">-</div></div></div>
       <p class="rule"><b>One person</b> in the radius of a head: the head locks on them, so a person who is alone gets several beams, at most 4 (you can change that under Radius). The other heads in reach go dark. <b>Several people</b>: the heads divide themselves over them. <b>Nobody</b>: the head goes dark and tilts up.</p>

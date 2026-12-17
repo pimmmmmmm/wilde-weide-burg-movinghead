@@ -139,3 +139,37 @@ test('a track that is not seen for long enough is forgotten', () => {
   let out; for (let i = 0; i < 40; i++) out = tr.update([], 0.04);
   assert.equal(out.length, 0);
 });
+
+function lcg2(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+function crowdRun(calm, seconds = 60) {
+  const v = venue(); v.motion.calm = calm;
+  const e = new Engine(v), rng = lcg2(11), dt = 1 / 40;
+  const w = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, x: (rng() - 0.5) * 16, y: (rng() - 0.5) * 10, tx: (rng() - 0.5) * 16, ty: (rng() - 0.5) * 10, v: 0.6 + rng() * 0.8 }));
+  let switches = 0, maxAcc = 0, maxSpeed = 0, litFast = 0, litSamples = 0;
+  const prevT = e.state.map(() => null), prevPan = e.state.map(s => s.pan), prevV = e.state.map(() => 0);
+  for (let k = 0; k < seconds / dt; k++) {
+    for (const p of w) {
+      const d = Math.hypot(p.tx - p.x, p.ty - p.y);
+      if (d < 0.3) { p.tx = (rng() - 0.5) * 16; p.ty = (rng() - 0.5) * 10; } else { p.x += (p.tx - p.x) / d * p.v * dt; p.y += (p.ty - p.y) / d * p.v * dt; }
+    }
+    e.step(dt, w.map(p => ({ id: p.id, x: p.x, y: p.y })));
+    e.state.forEach((s, i) => {
+      if (k > 200 && prevT[i] !== null && s.target !== null && s.target !== prevT[i] && e.allocator.members[i].has(prevT[i])) switches++;   // a head that drops somebody who is still in its radius
+      if (s.target !== null) prevT[i] = s.target; else if (s.mode === 'parked') prevT[i] = null;
+      const vel = (s.pan - prevPan[i]) / dt; maxSpeed = Math.max(maxSpeed, Math.abs(vel)); maxAcc = Math.max(maxAcc, Math.abs(vel - prevV[i]) / dt);
+      prevPan[i] = s.pan; prevV[i] = vel;
+      if (s.waking) { litSamples++; if (s.dimmer > 0.5) litFast++; }   // a head that swings to somebody else should be dim meanwhile
+    });
+  }
+  return { switches, maxAcc, maxSpeed, litFast, litSamples };
+}
+
+test('calm movement: heads hold on to a person longer instead of hopping, move softer and slower, and are dark while they swing far', () => {
+  const fast = crowdRun(0), calm = crowdRun(0.7);
+  assert.ok(calm.switches < fast.switches * 0.5, `needless switches: ${calm.switches} calm against ${fast.switches} fast`);
+  assert.ok(calm.maxSpeed <= venue().fixture.panSpeed * 0.7, `top speed ${calm.maxSpeed}`);
+  assert.ok(calm.maxAcc < fast.maxAcc, `acceleration ${calm.maxAcc} against ${fast.maxAcc}`);
+  assert.ok(calm.maxAcc <= 2400 - 2160 * 0.7 + 60, `acceleration ${calm.maxAcc}`);
+  assert.ok(calm.litSamples > 200, `${calm.litSamples} swing samples`);
+  assert.ok(calm.litFast / calm.litSamples < 0.3, `still bright during a swing: ${calm.litFast} of ${calm.litSamples}`);
+});

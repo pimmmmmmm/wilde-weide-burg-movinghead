@@ -75,7 +75,7 @@ test('with more people than heads the attention rotates so everybody gets light 
   const e = new Engine(venue());
   const people = []; for (let i = 0; i < 45; i++) people.push({ id: i + 1, x: -8 + (i % 9) * 2, y: -5 + Math.floor(i / 9) * 2.5 });
   const seen = new Set();
-  for (let s = 0; s < 40 * 40; s++) { e.step(1 / 40, people); if (s % 10 === 0) for (const h of e.state) if (h.target) seen.add(h.target); }
+  for (let s = 0; s < 40 * 70; s++) { e.step(1 / 40, people); if (s % 10 === 0) for (const h of e.state) if (h.target) seen.add(h.target); }
   assert.ok(seen.size >= 40, `only ${seen.size} of 45 people were ever lit`);
 });
 
