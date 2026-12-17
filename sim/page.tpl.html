@@ -109,7 +109,7 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
       </div>
       <div class="sl"><div class="row"><label for="iSpeed">Show speed</label><output id="oSpeed"></output></div><input id="iSpeed" type="range" min="0.5" max="2" step="0.1" value="1"></div>
       <div class="two"><div><label for="sIdle">A head with nobody in its radius</label><select id="sIdle"><option value="park">Light off, tilted up</option><option value="dim">Dim, sweeping under the head</option></select></div><div><label>Playing</label><div id="sNow" style="padding:5px 0">-</div></div></div>
-      <p class="rule"><b>One person</b> in the radius of a head: the head locks on them, so a person who is alone gets many beams. <b>Several people</b>: the heads divide themselves over them. <b>Nobody</b>: the head goes dark and tilts up.</p>
+      <p class="rule"><b>One person</b> in the radius of a head: the head locks on them, so a person who is alone gets several beams, at most 4 (you can change that under Radius). The other heads in reach go dark. <b>Several people</b>: the heads divide themselves over them. <b>Nobody</b>: the head goes dark and tilts up.</p>
     </div></details>
     <details class="blk" open><summary><h2>Now</h2></summary><div class="in">
       <dl>
@@ -127,8 +127,9 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
       <label class="opt"><input type="checkbox" id="kZone">Show the radius of every head</label>
       <label class="opt"><input type="checkbox" id="kCams" checked>Show the cameras and what they see</label>
     </div></details>
-    <details class="blk"><summary><h2>Radius around each head</h2></summary><div class="in">
+    <details class="blk" open><summary><h2>Radius and most beams per person</h2></summary><div class="in">
       <div class="sl"><div class="row"><label for="iR">Radius</label><output id="oR"></output></div><input id="iR" type="range" min="2" max="12" step="0.5" value="6"></div>
+      <div class="sl"><div class="row"><label for="iMax">Most heads on one person</label><output id="oMax"></output></div><input id="iMax" type="range" min="1" max="30" step="1" value="4"></div>
       <div class="sl"><div class="row"><label for="iSp">Beams on one person spread over</label><output id="oSp"></output></div><input id="iSp" type="range" min="0" max="1.5" step="0.05" value="0.35"></div>
     </div></details>
     <details class="blk" open><summary><h2>People</h2></summary><div class="in">

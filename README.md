@@ -4,7 +4,7 @@
 
 **The rule, per head:** look at the people inside the radius of that head on the floor.
 
-- **Exactly one person** in reach: the head locks on them. A person alone in a corner gets every head that reaches them, so many beams cross on one person.
+- **Exactly one person** in reach: the head locks on them. A person alone gets several beams crossing on them, but **never more than 4 heads on one person** (`allocation.maxPerPerson`, `null` for no limit). The nearest heads keep them; the other heads in reach are free and go dark.
 - **Several people** in reach: the head picks one of them, and the heads divide themselves over the people so everybody gets about the same number of beams, and nobody is left dark while another gets ten.
 - **Nobody** in reach: the head goes dark and tilts up (parked). `idle.mode` in the config can bring back the old dim sweep under the head. A head that wakes up from park stays dark until its beam is near the person, so you do not see it swing through the room.
 
@@ -84,6 +84,7 @@ Everything is in `config/venue.json`.
 | `zone.radius` | How far a head looks, on the floor. Bigger: more beams on lone people and more sharing. |
 | `zone.leaveFactor` | A person who is just out of the radius stays counted a bit longer, so heads do not flicker at the edge. |
 | `zone.aimHeight` | Height of the point the beam aims at (about chest). |
+| `allocation.maxPerPerson` | The most heads on one person (4). Applies to a lone person and to everybody in a group. |
 | `allocation.loadWeight` | How strongly heads spread over people. Higher: more even. Lower: heads prefer the nearest person. |
 | `allocation.stickiness`, `minDwell` | A head stays on a person for at least `minDwell` seconds, unless something is clearly wrong. Higher: calmer lights. |
 | `allocation.fairness` | Pulls attention towards people who got little. With more people than heads it makes the attention rotate. |
@@ -101,7 +102,7 @@ Everything is in `config/venue.json`.
 
 ## What is tested, what is not
 
-Tested (`npm test`, 29 tests, including parking and waking, every show scene within the fixture's range and speed, auto mode, and the simulated camera pipeline, and `tracker/test_fusion.py`): the allocation (lone person, two people sharing, crowds, edge flicker), the pan/tilt maths, speed limits, the DMX channel layout, the Art-Net packets and the server end to end over UDP, calibration, merging cameras and keeping person numbers while people walk.
+Tested (`npm test`, 31 tests, including parking and waking, every show scene within the fixture's range and speed, auto mode, and the simulated camera pipeline, and `tracker/test_fusion.py`): the allocation (lone person, two people sharing, crowds, edge flicker), the pan/tilt maths, speed limits, the DMX channel layout, the Art-Net packets and the server end to end over UDP, calibration, merging cameras and keeping person numbers while people walk.
 
 **Not tested: real cameras, real moving heads and real DMX hardware.** The fixture defaults are assumptions. Expect to spend the first session calibrating pan/tilt zero and the camera marks.
 

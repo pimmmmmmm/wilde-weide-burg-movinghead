@@ -34,5 +34,5 @@ test('people sent over UDP end up as beams on them', async () => {
   const mid = packets[Math.floor(packets.length * 0.55)];
   const bright = []; for (let h = 0; h < 30; h++) bright.push(mid[18 + h * 16 + 5]);
   const lit = bright.filter(v => v > 200).length;
-  assert.ok(lit >= 8, `only ${lit} heads at full light: ${bright.join(' ')}`);       // the heads that reach the lone person
+  assert.equal(lit, 4, `${lit} heads at full light: ${bright.join(' ')}`);         // a lone person gets four heads
 });

@@ -2,7 +2,8 @@
 //
 // The rule, per head: look at the people within the radius R around the head (measured on the floor).
 //   exactly one person  -> the head locks on that person. Because several heads reach the same person,
-//                          a person who is alone gets many beams.
+//                          a person who is alone gets several beams, but never more than maxPerPerson (default 4):
+//                          the nearest heads keep them, the others are free and go dark.
 //   two or more people  -> the head shares its attention: the heads that see several people are divided
 //                          over those people as evenly as possible, nearest first, so everybody gets light.
 //   nobody              -> ambient (or the nearest person, see config.allocation.fallback).
@@ -41,26 +42,39 @@ export class Allocator {
     const load = new Map();                                   // heads per person so far
     const add = id => load.set(id, (load.get(id) || 0) + 1);
 
-    // 2. heads with one person in reach lock on that person; heads with nobody in reach follow the fallback
+    // 2. heads with one person in reach lock on that person (at most maxPerPerson per person, the best placed ones);
+    //    heads with nobody in reach follow the fallback
+    const cap = cfg.maxPerPerson > 0 ? cfg.maxPerPerson : Infinity;
+    const idxOf = new Map(people.map((p, k) => [p.id, k]));
+    const lockers = new Map();                                // person id -> heads that could lock on them
     const flexible = [];
     heads.forEach((h, i) => {
       const m = this.members[i];
-      if (m.size === 1) { const id = [...m][0]; result[i] = { personId: id, mode: 'locked' }; add(id); }
+      if (m.size === 1) { const id = [...m][0]; if (!lockers.has(id)) lockers.set(id, []); lockers.get(id).push(i); }
       else if (m.size >= 2) flexible.push(i);
       else if (cfg.fallback === 'nearest' && people.length) {
         let bi = 0; for (let k = 1; k < people.length; k++) if (dist[i][k] < dist[i][bi]) bi = k;
         result[i] = { personId: people[bi].id, mode: 'nearest' }; add(people[bi].id);
       }
     });
+    for (const [id, list] of lockers) {
+      const k = idxOf.get(id);
+      const score = i => dist[i][k] / R - (this.prev[i] === id ? cfg.stickiness * (t - this.since[i] < cfg.minDwell ? 6 : 1) : 0);
+      list.sort((a, b) => score(a) - score(b));
+      list.slice(0, cap).forEach(i => { result[i] = { personId: id, mode: 'locked' }; add(id); });
+    }
 
     // 3. heads with several people in reach: divide them as evenly as possible (convex load cost, solved exactly)
     if (flexible.length) {
       const idx = new Map(people.map((p, k) => [p.id, k]));
-      const cap = new Map();                                  // how many flexible heads can reach each person
-      for (const i of flexible) for (const id of this.members[i]) cap.set(id, (cap.get(id) || 0) + 1);
+      const reach = new Map();                                // how many flexible heads can reach each person
+      for (const i of flexible) for (const id of this.members[i]) reach.set(id, (reach.get(id) || 0) + 1);
       const cols = [];
-      for (const [id, c] of cap) for (let j = 0; j < c; j++) cols.push({ id, j });
+      for (const [id, c] of reach) for (let j = 0; j < Math.min(c, cap - (load.get(id) || 0)); j++) cols.push({ id, j });
+      for (let j = 0; j < flexible.length; j++) cols.push({ id: null, j });   // a head that is not needed: free, dark
+      const PARK = 20;
       const cost = flexible.map(i => cols.map(col => {
+        if (col.id === null) return PARK;
         if (!this.members[i].has(col.id)) return BIG;
         const d = dist[i][idx.get(col.id)] / R;
         let c = cfg.distanceWeight * d + cfg.loadWeight * ((load.get(col.id) || 0) + col.j);
@@ -69,7 +83,7 @@ export class Allocator {
         return c;
       }));
       const pick = hungarian(cost);
-      flexible.forEach((i, r) => { result[i] = { personId: cols[pick[r]].id, mode: 'spread' }; });
+      flexible.forEach((i, r) => { const id = cols[pick[r]].id; if (id !== null) result[i] = { personId: id, mode: 'spread' }; });
     }
 
     // 4. bookkeeping for stickiness and fairness

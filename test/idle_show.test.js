@@ -28,7 +28,7 @@ test('an empty floor parks every head, and the first person wakes the ones that 
   }
   assert.ok(worst < 0.1, `lit while pointing up: ${worst}`);
   lit = e.state.filter(s => s.target === 1 && s.dimmer > 0.9).length;
-  assert.ok(lit >= 8, `${lit} heads on the person`);
+  assert.equal(lit, 4, `${lit} heads on the person`);
 });
 
 test('the old dim sweep is still there as an option', () => {
@@ -75,7 +75,7 @@ test('auto mode plays the show while the floor is empty and follows people as so
   e.step(1 / 40, [{ id: 1, x: 0, y: 0 }]);
   assert.ok(e.state.every(s => s.mode !== 'show'));
   run(e, [{ id: 1, x: 0, y: 0 }], 4);
-  assert.ok(e.state.filter(s => s.target === 1).length >= 8);
+  assert.equal(e.state.filter(s => s.target === 1).length, 4);
   assert.equal(e.persons[0].beams, e.state.filter(s => s.target === 1).length);
 });
 

@@ -32,7 +32,8 @@
     "fairness": 0.15,
     "fallback": "ambient",
     "convergeSpread": 0.35,
-    "lead": 0.12
+    "lead": 0.12,
+    "maxPerPerson": 4
   },
   "motion": {
     "aimTau": 0.12

@@ -217,6 +217,7 @@ function bind(id, out, fmt, set) {
 }
 let reachDirty = true;
 bind('iR', 'oR', v => v.toFixed(1) + ' m', v => { venue.zone.radius = v; reachDirty = true; });
+bind('iMax', 'oMax', v => v >= 30 ? 'no limit' : String(v), v => { venue.allocation.maxPerPerson = v >= 30 ? null : v; });
 bind('iSp', 'oSp', v => v.toFixed(2) + ' m', v => { venue.allocation.convergeSpread = v; });
 bind('iHaze', 'oHaze', v => Math.round(v * 100) + '%', v => { haze = v; scene.fog.far = 80 - 40 * v; });
 bind('iSpeed', 'oSpeed', v => v.toFixed(1) + 'x', v => { engine.show.speed = v; });

@@ -5,13 +5,36 @@ import { run, venue } from './helpers.js';
 
 const count = (engine, id) => engine.state.filter(s => s.target === id).length;
 
-test('one person alone gets every head that reaches them, and they all point at them', () => {
+test('one person alone gets at most 4 heads, the nearest ones, and they all point at them', () => {
   const e = new Engine(venue());
   run(e, [{ id: 1, x: 0, y: 0 }]);
-  const reaching = e.heads.filter(h => Math.hypot(h.pos[0], h.pos[1]) <= e.venue.zone.radius).length;
-  assert.ok(reaching >= 8);
-  assert.equal(count(e, 1), reaching);
+  const reaching = e.heads.filter(h => Math.hypot(h.pos[0], h.pos[1]) <= e.venue.zone.radius);
+  assert.ok(reaching.length >= 8);
+  assert.equal(count(e, 1), 4);
   for (const s of e.state) if (s.target === 1) assert.equal(s.mode, 'locked');
+  const lit = e.heads.filter((h, i) => e.state[i].target === 1).map(h => Math.hypot(h.pos[0], h.pos[1]));
+  const dark = reaching.filter((h, i) => true).map(h => Math.hypot(h.pos[0], h.pos[1])).sort((a, b) => a - b);
+  assert.ok(Math.max(...lit) <= dark[5] + 1e-9, 'the four lit heads are among the nearest');
+  for (let i = 0; i < e.state.length; i++) if (e.state[i].target !== 1) assert.equal(e.state[i].mode, 'parked');    // the other heads in reach are free: dark
+});
+
+test('with the cap switched off a lone person gets every head that reaches them', () => {
+  const v = venue(); v.allocation.maxPerPerson = null;
+  const e = new Engine(v);
+  run(e, [{ id: 1, x: 0, y: 0 }]);
+  const reaching = e.heads.filter(h => Math.hypot(h.pos[0], h.pos[1]) <= v.zone.radius).length;
+  assert.equal(count(e, 1), reaching);
+});
+
+test('nobody ever gets more heads than the cap, however the people stand', () => {
+  for (const cap of [1, 2, 4]) {
+    const v = venue(); v.allocation.maxPerPerson = cap;
+    for (const people of [[{ id: 1, x: 0, y: 0 }], [{ id: 1, x: -1, y: 0 }, { id: 2, x: 1, y: 0.5 }], [{ id: 1, x: 0, y: 0 }, { id: 2, x: 0.5, y: 0.5 }, { id: 3, x: -0.5, y: 1 }]]) {
+      const e = new Engine(v); run(e, people, 5);
+      for (const p of people) assert.ok(count(e, p.id) <= cap, `cap ${cap}: person ${p.id} has ${count(e, p.id)}`);
+      assert.ok(people.every(p => count(e, p.id) >= 1), 'and everybody still has a beam');
+    }
+  }
 });
 
 test('heads out of reach of the only person do not follow them (they park)', () => {
@@ -26,7 +49,7 @@ test('two people in the middle share the heads evenly', () => {
   const e = new Engine(venue());
   run(e, [{ id: 1, x: -0.8, y: 0 }, { id: 2, x: 0.8, y: 0 }]);
   const a = count(e, 1), b = count(e, 2);
-  assert.ok(a + b >= 10);
+  assert.equal(a, 4); assert.equal(b, 4);                      // 4 each is the most they can get
   assert.ok(Math.abs(a - b) <= 1, `${a} against ${b}`);
 });
 
