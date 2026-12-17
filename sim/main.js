@@ -114,7 +114,7 @@ function textSprite(txt) {
 }
 function addPerson(x, y, id) {
   const p = { id: id ?? nextId++, x: x ?? rnd(bounds.x0, bounds.x1), y: y ?? rnd(bounds.y0, bounds.y1), vx: 0, vy: 0, wx: 0, wy: 0, speed: rnd(0.5, 1.3), pause: 0 };
-  p.wx = p.x; p.wy = p.y;
+  p.wx = rnd(bounds.x0, bounds.x1); p.wy = rnd(bounds.y0, bounds.y1);   // everybody sets off straight away
   nextId = Math.max(nextId, p.id + 1);
   const col = new THREE.Color().setRGB(...personColour(p.id));
   const mat = new THREE.MeshLambertMaterial({ color: col.clone().multiplyScalar(0.55), emissive: 0x000000 });
@@ -136,10 +136,11 @@ function removePerson(p) {
 function clearPeople() { for (const p of [...people]) removePerson(p); resetTracking(); }
 function scatter(n) { clearPeople(); for (let i = 0; i < n; i++) addPerson(); }
 const scenarios = {
-  alone: () => { clearPeople(); addPerson(-1, 0.5); setWalk(false); },
-  two: () => { clearPeople(); addPerson(-1.2, 0); addPerson(1.2, 0.5); setWalk(false); },
-  group: () => { clearPeople(); addPerson(-7.5, -1); for (const [x, y] of [[5, -1], [6.2, 0.4], [4.4, 1.2], [6.6, -1.6], [5.4, 2.2]]) addPerson(x, y); setWalk(false); },
-  crowd: () => { scatter(16); setWalk(true); },
+  nobody: () => { clearPeople(); },
+  alone: () => { clearPeople(); addPerson(-1, 0.5); },
+  two: () => { clearPeople(); addPerson(-1.2, 0); addPerson(1.2, 0.5); },
+  group: () => { clearPeople(); addPerson(-7.5, -1); for (const [x, y] of [[5, -1], [6.2, 0.4], [4.4, 1.2], [6.6, -1.6], [5.4, 2.2]]) addPerson(x, y); },
+  crowd: () => { scatter(16); },
 };
 function walk(dt) {
   for (const p of people) {
@@ -234,7 +235,7 @@ $('kZone').addEventListener('change', () => { if (!$('kZone').checked) rings.for
 $('kCams').addEventListener('change', () => { camGroup.visible = $('kCams').checked; });
 $('kWalk').addEventListener('change', () => { walking = $('kWalk').checked; });
 $('bAdd').addEventListener('click', () => addPerson());
-$('bAlone').addEventListener('click', scenarios.alone); $('bTwo').addEventListener('click', scenarios.two);
+$('bNobody').addEventListener('click', scenarios.nobody); $('bAlone').addEventListener('click', scenarios.alone); $('bTwo').addEventListener('click', scenarios.two);
 $('bGroup').addEventListener('click', scenarios.group); $('bCrowd').addEventListener('click', scenarios.crowd);
 $('rHeads').textContent = engine.heads.length; $('rH').textContent = venue.truss.height.toFixed(1) + ' m'; $('rSpd').textContent = fx.panSpeed + ' and ' + fx.tiltSpeed + ' deg/s';
 $('sScene').innerHTML = ['playlist', ...SCENES].map(k => `<option value="${k}">${SCENE_NAMES[k]}</option>`).join('');
