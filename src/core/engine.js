@@ -2,7 +2,8 @@
 // -> pan and tilt within what the fixture can do -> dimmer and colour.
 import { Allocator } from './allocator.js';
 import { buildHeads } from './fixture.js';
-import { aimAngles, beamDirection, clamp } from './geometry.js';
+import { aimAngles, beamDirection, clamp, DEG } from './geometry.js';
+import { showFrame, showLayout } from './show.js';
 
 function hsv(h, s, v) {
   const i = Math.floor(h * 6) % 6, f = h * 6 - Math.floor(h * 6), p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
@@ -20,11 +21,19 @@ export class Engine {
     const fx = this.fx;
     this.state = this.heads.map((h, i) => {
       const aim = [h.pos[0], h.pos[1], 0];
-      const a = aimAngles(h.pos, aim, fx, { pan: fx.panZero, tilt: fx.tiltZero });
-      return { id: h.id, pos: h.pos, target: null, mode: 'ambient', aim, pan: a.pan, tilt: a.tilt, dir: beamDirection(a.pan, a.tilt, fx), dimmer: 0, rgb: [1, 0.85, 0.6] };
+      const idle = venue.idle || {};
+      const a = idle.mode === 'dim' ? aimAngles(h.pos, aim, fx, { pan: fx.panZero, tilt: fx.tiltZero }) : { pan: idle.parkPan ?? fx.panZero, tilt: clamp(fx.tiltZero + fx.tiltDir * (idle.parkNadir ?? 120), 0, fx.tiltRange) };
+      return { id: h.id, pos: h.pos, target: null, mode: 'parked', aim, pan: a.pan, tilt: a.tilt, dir: beamDirection(a.pan, a.tilt, fx), dimmer: 0, rgb: [1, 0.85, 0.6] };
     });
     this.persons = [];
+    this.show = { ...(venue.show || {}) };                     // mode, scene, speed: change them while it runs
+    this.show.mode = this.show.mode || 'follow'; this.show.speed = this.show.speed || 1;
+    this.showTime = 0; this.emptyFor = 0; this.scene = null;
+    this.layout = showLayout(this.heads);
   }
+
+  /** True when the heads play the show and not the people. */
+  get showing() { return this.show.mode === 'show' || (this.show.mode === 'auto' && this.emptyFor >= (this.show.autoDelay ?? 2)); }
 
   /** One step. people: [{ id, x, y, vx?, vy? }]. Returns the state of every head. */
   step(dt, people) {
@@ -39,35 +48,58 @@ export class Engine {
     const groups = new Map();
     res.forEach((r, i) => { if (r.personId !== null) { if (!groups.has(r.personId)) groups.set(r.personId, []); groups.get(r.personId).push(i); } });
 
+    this.emptyFor = people.length ? 0 : this.emptyFor + dt;
+    const showing = this.showing, idle = venue.idle || { mode: 'dim' };
+    let frames = null;
+    if (showing) { this.showTime += dt * (this.show.speed || 1); frames = showFrame(this.showTime, this.heads, this.show, this.layout); this.scene = frames[0].scene; } else this.scene = null;
     const kAim = 1 - Math.exp(-dt / venue.motion.aimTau);
     this.state.forEach((s, i) => {
-      const h = this.heads[i], r = res[i];
-      let goal, dimGoal, colGoal;
-      if (r.personId !== null) {
+      const h = this.heads[i], r = res[i], was = s.mode;
+      let goal = null, dimGoal, colGoal, park = false, mode = r.mode;
+      if (showing) {
+        const f = frames[i]; goal = f.aim; dimGoal = f.dimmer; colGoal = f.rgb; mode = 'show';
+      } else if (r.personId !== null) {
         const p = byId.get(r.personId), g = groups.get(r.personId), n = g.length, k = g.indexOf(i);
         const a = 2 * Math.PI * k / n + r.personId * 1.3, rad = n > 1 ? al.convergeSpread : 0;
         goal = [p.x + Math.cos(a) * rad, p.y + Math.sin(a) * rad, zone.aimHeight];
         dimGoal = 1; colGoal = personColour(r.personId);
-      } else {                                                 // ambient: a slow sweep around the spot under the head
+      } else if (idle.mode === 'park') {                       // nobody in reach: light off, head tilted up
+        park = true; mode = 'parked'; dimGoal = 0; colGoal = s.rgb;
+      } else {                                                 // 'dim': a slow sweep around the spot under the head
         const ph = i * 1.7;
         goal = [h.pos[0] + 1.8 * Math.sin(0.3 * t + ph), h.pos[1] + 1.8 * Math.cos(0.23 * t + ph * 0.6), 0];
         dimGoal = 0.2; colGoal = [1, 0.85, 0.6];
       }
-      s.target = r.personId; s.mode = r.mode;
-      for (let c = 0; c < 3; c++) s.aim[c] += (goal[c] - s.aim[c]) * kAim;
-      const want = aimAngles(h.pos, s.aim, fx, { pan: s.pan, tilt: s.tilt });
-      s.pan += clamp(want.pan - s.pan, -fx.panSpeed * dt, fx.panSpeed * dt);
-      s.tilt += clamp(want.tilt - s.tilt, -fx.tiltSpeed * dt, fx.tiltSpeed * dt);
+      s.target = showing ? null : r.personId; s.mode = mode;
+      let wantPan, wantTilt;
+      if (park) {
+        s.aim[0] = h.pos[0]; s.aim[1] = h.pos[1]; s.aim[2] = 0;    // so the head wakes up from straight below it
+        wantPan = idle.parkPan ?? s.pan; wantTilt = clamp(fx.tiltZero + fx.tiltDir * (idle.parkNadir ?? 120), 0, fx.tiltRange);
+        if (s.dimmer > 0.08) wantTilt = s.tilt;                // first dark, then move
+      } else {
+        for (let c = 0; c < 3; c++) s.aim[c] += (goal[c] - s.aim[c]) * kAim;
+        const want = aimAngles(h.pos, s.aim, fx, { pan: s.pan, tilt: s.tilt });
+        wantPan = want.pan; wantTilt = want.tilt;
+        if (was === 'parked') s.waking = true;                 // coming out of park: the light stays off until the beam is near its place
+        if (s.waking) {
+          const w = beamDirection(wantPan, wantTilt, fx), d = s.dir;
+          const err = Math.acos(clamp(w[0] * d[0] + w[1] * d[1] + w[2] * d[2], -1, 1)) / DEG;
+          if (err < 8) s.waking = false; else dimGoal *= clamp(1 - (err - 8) / 40, 0, 1);
+        }
+      }
+      s.pan += clamp(wantPan - s.pan, -fx.panSpeed * dt, fx.panSpeed * dt);
+      s.tilt += clamp(wantTilt - s.tilt, -fx.tiltSpeed * dt, fx.tiltSpeed * dt);
       s.dir = beamDirection(s.pan, s.tilt, fx);
-      const kd = 1 - Math.exp(-dt / (dimGoal > s.dimmer ? 0.12 : 0.5));
+      const kd = 1 - Math.exp(-dt / (dimGoal > s.dimmer ? 0.12 : 0.35));
       s.dimmer += (dimGoal - s.dimmer) * kd;
+      if (park && s.dimmer < 0.004) s.dimmer = 0;
       const kc = 1 - Math.exp(-dt / 0.25);
       for (let c = 0; c < 3; c++) s.rgb[c] += (colGoal[c] - s.rgb[c]) * kc;
     });
 
     // summary per person: how many beams, and whether somebody is alone
     this.persons = pts.map(p => {
-      const g = groups.get(p.id) || [];
+      const g = (this.showing ? null : groups.get(p.id)) || [];
       return { id: p.id, x: p.x, y: p.y, beams: g.length, locked: g.filter(i => res[i].mode === 'locked').length,
         colour: personColour(p.id) };
     });

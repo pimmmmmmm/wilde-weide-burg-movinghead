@@ -1,7 +1,12 @@
 {
   "name": "Wildeburg",
   "_note": "All lengths in metres. x and y run along the floor, z is up. Edit this file to match the real truss and fixtures.",
-  "floor": { "minX": -9, "maxX": 9, "minY": -6, "maxY": 6 },
+  "floor": {
+    "minX": -9,
+    "maxX": 9,
+    "minY": -6,
+    "maxY": 6
+  },
   "truss": {
     "_note": "Parallel truss lines along x. Heads hang on them at equal spacing. Replace by an explicit 'heads' list for an irregular rig.",
     "lines": 5,
@@ -9,7 +14,10 @@
     "lineSpacing": 3.0,
     "headSpacing": 3.0,
     "height": 6.5,
-    "centre": [0, 0]
+    "centre": [
+      0,
+      0
+    ]
   },
   "zone": {
     "radius": 6.0,
@@ -26,7 +34,23 @@
     "convergeSpread": 0.35,
     "lead": 0.12
   },
-  "motion": { "aimTau": 0.12 },
+  "motion": {
+    "aimTau": 0.12
+  },
+  "idle": {
+    "_note": "What a head does when nobody is in its radius. 'park': dimmer off and tilted up (parkNadir is the angle from straight down, 90 is level, max 135). 'dim': sweep slowly under the head at 20%.",
+    "mode": "park",
+    "parkNadir": 120,
+    "parkPan": null
+  },
+  "show": {
+    "_note": "mode: 'follow' people, 'show' (scenes, ignores people) or 'auto' (show while the floor is empty, follow when somebody comes in). scene: 'playlist' or one name from src/core/show.js.",
+    "mode": "follow",
+    "scene": "playlist",
+    "speed": 1,
+    "sceneSeconds": 16,
+    "autoDelay": 2
+  },
   "fixture": {
     "name": "Generic hanging spot, 16-bit pan and tilt",
     "panRange": 540,
@@ -41,12 +65,108 @@
     "beamAngle": 12,
     "channelCount": 16,
     "channels": {
-      "pan": 1, "panFine": 2, "tilt": 3, "tiltFine": 4,
-      "dimmer": 6, "red": 8, "green": 9, "blue": 10
+      "pan": 1,
+      "panFine": 2,
+      "tilt": 3,
+      "tiltFine": 4,
+      "dimmer": 6,
+      "red": 8,
+      "green": 9,
+      "blue": 10
     },
-    "fixed": { "5": 0, "7": 255, "11": 0, "12": 0, "13": 0, "14": 0, "15": 0, "16": 0 },
+    "fixed": {
+      "5": 0,
+      "7": 255,
+      "11": 0,
+      "12": 0,
+      "13": 0,
+      "14": 0,
+      "15": 0,
+      "16": 0
+    },
     "_fixedNote": "Channels that are set to one value for ever, for example the shutter open (7) and speed fastest (5)."
   },
-  "artnet": { "host": "255.255.255.255", "port": 6454, "fps": 40, "universeBase": 0 },
-  "input": { "udpPort": 7700, "timeoutMs": 1500 }
+  "artnet": {
+    "host": "255.255.255.255",
+    "port": 6454,
+    "fps": 40,
+    "universeBase": 0
+  },
+  "input": {
+    "udpPort": 7700,
+    "timeoutMs": 1500
+  },
+  "cameras": [
+    {
+      "id": "A",
+      "pos": [
+        -9,
+        -6,
+        6.5
+      ],
+      "aim": [
+        0,
+        0,
+        0
+      ],
+      "fov": 90
+    },
+    {
+      "id": "B",
+      "pos": [
+        9,
+        -6,
+        6.5
+      ],
+      "aim": [
+        0,
+        0,
+        0
+      ],
+      "fov": 90
+    },
+    {
+      "id": "C",
+      "pos": [
+        -9,
+        6,
+        6.5
+      ],
+      "aim": [
+        0,
+        0,
+        0
+      ],
+      "fov": 90
+    },
+    {
+      "id": "D",
+      "pos": [
+        9,
+        6,
+        6.5
+      ],
+      "aim": [
+        0,
+        0,
+        0
+      ],
+      "fov": 90
+    }
+  ],
+  "tracking": {
+    "_note": "Only used by the simulator, to show what the cameras make of the people: how often a camera misses somebody, how far off the foot point is, how late it all arrives.",
+    "fps": 25,
+    "latency": 0.12,
+    "mergeDist": 0.9,
+    "gate": 1.2,
+    "confirmHits": 3,
+    "maxAge": 1.0,
+    "detectNear": 0.95,
+    "detectFar": 0.6,
+    "noiseNear": 0.04,
+    "noiseSlope": 0.008,
+    "occlusion": 0.25,
+    "ghosts": 0.002
+  }
 }

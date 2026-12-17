@@ -116,7 +116,7 @@ def main():
         step = demo_people(a.demo, venue["floor"])
         print(f"demo with {a.demo} imaginary people, sending to {host}:{port}")
 
-    merge = fz.get("merge_dist", 0.7)
+    merge = fz.get("merge_dist", 0.9)
     last, t0 = time.time(), time.time()
     next_status = 0.0
     while True:

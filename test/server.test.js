@@ -12,8 +12,8 @@ test('the server sends Art-Net frames at the right rate, with the heads lit when
   await new Promise(r => child.on('exit', r));
   rx.close();
   assert.ok(packets.length > 80 && packets.length < 140, `got ${packets.length} packets in 3 s at 40 fps`);
-  const lit = packets.slice(0, -1).filter(p => p.subarray(18)[5] > 0);   // dimmer of head 1
-  assert.ok(lit.length > 50);
+  const lit = packets.slice(0, -1).filter(p => { for (let h = 0; h < 30; h++) if (p[18 + h * 16 + 5] > 0) return true; return false; });   // any dimmer open
+  assert.ok(lit.length > 30, `${lit.length} frames with light`);
   const last = packets[packets.length - 1];
   for (let h = 0; h < 30; h++) assert.equal(last[18 + h * 16 + 5], 0, `head ${h + 1} is dark after the blackout`);
   assert.equal(packets[0].toString('latin1', 0, 7), 'Art-Net');

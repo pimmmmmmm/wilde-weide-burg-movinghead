@@ -14,12 +14,12 @@ test('one person alone gets every head that reaches them, and they all point at 
   for (const s of e.state) if (s.target === 1) assert.equal(s.mode, 'locked');
 });
 
-test('heads out of reach of the only person do not follow them (ambient)', () => {
+test('heads out of reach of the only person do not follow them (they park)', () => {
   const e = new Engine(venue());
   run(e, [{ id: 1, x: -8, y: -5 }]);
   const far = e.state.filter(s => s.target === null);
   assert.ok(far.length > 5);
-  for (const s of far) assert.equal(s.mode, 'ambient');
+  for (const s of far) assert.equal(s.mode, 'parked');
 });
 
 test('two people in the middle share the heads evenly', () => {

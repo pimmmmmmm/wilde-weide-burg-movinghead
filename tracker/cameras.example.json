@@ -7,6 +7,6 @@
     { "id": "D", "source": "rtsp://192.168.1.64/stream1", "calibration": "calibration/D.json", "position": [9, 6, 6.5], "min_conf": 0.35 }
   ],
   "detector": { "model": "yolov8n.pt", "imgsz": 640, "conf": 0.3, "device": null },
-  "fusion": { "merge_dist": 0.7, "gate": 1.2, "confirm_hits": 3, "max_age": 1.0 },
+  "fusion": { "merge_dist": 0.9, "gate": 1.2, "confirm_hits": 3, "max_age": 1.0 },
   "send": { "host": "127.0.0.1", "port": 7700, "fps": 25 }
 }

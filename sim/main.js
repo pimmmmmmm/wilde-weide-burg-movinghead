@@ -1,6 +1,9 @@
 /* global THREE, __VENUE__ */
 import { Engine, personColour } from '../src/core/engine.js';
 import { floorHit } from '../src/core/geometry.js';
+import { renderUniverses } from '../src/core/fixture.js';
+import { SCENES, SCENE_NAMES } from '../src/core/show.js';
+import { TrackingPipeline, makeCamera, inView, footprint } from '../src/core/tracker.js';
 
 const $ = id => document.getElementById(id);
 const venue = JSON.parse(JSON.stringify(__VENUE__));
@@ -14,7 +17,7 @@ const canvas = $('gl'), sheet = $('sheet');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setClearColor(0x05070d, 1);
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x05070d, 30, 70);
+scene.fog = new THREE.Fog(0x05070d, 25, 70);
 const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
 scene.add(new THREE.AmbientLight(0x8090b0, 0.9));
 const sun = new THREE.DirectionalLight(0xffffff, 0.35); sun.position.set(-4, 12, 6); scene.add(sun);
@@ -47,21 +50,29 @@ const grid = new THREE.GridHelper(Math.max(fw, fd) + 8, Math.round(Math.max(fw, 
 }
 
 // the heads: a small body, a lens, a beam and a spot on the floor
-const beamGeo = new THREE.ConeGeometry(1, 1, 28, 1, true); beamGeo.translate(0, -0.5, 0);
-{ const pos = beamGeo.attributes.position, col = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) { const k = 1 - Math.min(1, -pos.getY(i)) * 0.9; col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k; }
-  beamGeo.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
+const beamGeo = new THREE.ConeGeometry(1, 1, 32, 1, true); beamGeo.translate(0, -0.5, 0);
+const beamMaterial = () => new THREE.ShaderMaterial({
+  uniforms: { uColor: { value: new THREE.Color() }, uHaze: { value: 0.55 } },
+  vertexShader: 'varying vec3 vN; varying vec3 vV; varying float vT; void main(){ vT = -position.y; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+  // soft edges (fresnel), brighter at the lens, and more visible with more haze
+  fragmentShader: 'uniform vec3 uColor; uniform float uHaze; varying vec3 vN; varying vec3 vV; varying float vT; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float a = pow(f, 1.6) * mix(1.0, 0.28, vT) * (0.05 + 0.55 * uHaze); gl_FragColor = vec4(uColor * a, 1.0); }',
+  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.55)'); g.addColorStop(0.6, 'rgba(255,255,255,0.14)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
 const DOWN = new THREE.Vector3(0, -1, 0);
+let haze = 0.55;
 const rigs = engine.heads.map(h => {
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.42, 14), new THREE.MeshLambertMaterial({ color: 0x20242b }));
   const lens = new THREE.Mesh(new THREE.CircleGeometry(0.11, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
   const base = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.36), new THREE.MeshLambertMaterial({ color: 0x20242b }));
   base.position.copy(W(h.pos[0], h.pos[1], h.pos[2] + 0.2));
-  const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-  const spot = new THREE.Mesh(new THREE.CircleGeometry(1, 36), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const beam = new THREE.Mesh(beamGeo, beamMaterial());
+  const spot = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
   spot.rotation.x = -Math.PI / 2;
-  scene.add(base, body, lens, beam, spot);
-  return { body, lens, beam, spot };
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  scene.add(base, body, lens, beam, spot, halo);
+  return { body, lens, beam, spot, halo };
 });
 
 // the rings that show the radius of a head
@@ -72,16 +83,34 @@ const rings = engine.heads.map(h => {
   l.position.copy(W(h.pos[0], h.pos[1], 0.02)); l.visible = false; scene.add(l); return l;
 });
 
+// the cameras: a small body, and the part of the floor they see
+const CAMCOL = [0xe6a23c, 0x4aa3df, 0x7bc67b, 0xc678dd, 0xe06c75, 0x56b6c2];
+const pipe = new TrackingPipeline(venue);
+const camGroup = new THREE.Group(); scene.add(camGroup);
+pipe.cams.forEach((c, k) => {
+  const col = CAMCOL[k % CAMCOL.length];
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.5), new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 0.35 }));
+  body.position.copy(W(...c.pos)); body.lookAt(W(c.pos[0] + c.f[0], c.pos[1] + c.f[1], c.pos[2] + c.f[2]));
+  const fp = footprint(c, 16).map(q => [Math.max(floor.minX - 0.5, Math.min(floor.maxX + 0.5, q[0])), Math.max(floor.minY - 0.5, Math.min(floor.maxY + 0.5, q[1]))]), pts = [];
+  fp.forEach(q => { pts.push(W(...c.pos), W(q[0], q[1], 0.02)); });
+  for (let i = 0; i < 4; i++) { pts.push(W(fp[i][0], fp[i][1], 0.02), W(fp[(i + 1) % 4][0], fp[(i + 1) % 4][1], 0.02)); }
+  const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.2 }));
+  camGroup.add(body, lines);
+});
+
 /* ---------- people ---------- */
 let people = [], nextId = 1, selected = null;
 const personMeshes = new Map();
 const bounds = { x0: floor.minX + 0.5, x1: floor.maxX - 0.5, y0: floor.minY + 0.5, y1: floor.maxY - 0.5 };
 const rnd = (a, b) => a + Math.random() * (b - a);
-function textSprite(txt) {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d');
+function drawLabel(c, txt) {
+  const x = c.getContext('2d'); x.clearRect(0, 0, 64, 64);
   x.fillStyle = 'rgba(0,0,0,0.55)'; x.beginPath(); x.arc(32, 32, 24, 0, 6.2832); x.fill();
-  x.fillStyle = '#fff'; x.font = 'bold 30px Helvetica,Arial,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(txt), 32, 34);
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false })); s.scale.set(0.6, 0.6, 1); return s;
+  x.fillStyle = '#fff'; x.font = 'bold 28px Helvetica,Arial,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(txt), 32, 34);
+}
+function textSprite(txt) {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64; drawLabel(c, txt);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false })); s.scale.set(0.6, 0.6, 1); s.userData = { c, txt }; return s;
 }
 function addPerson(x, y, id) {
   const p = { id: id ?? nextId++, x: x ?? rnd(bounds.x0, bounds.x1), y: y ?? rnd(bounds.y0, bounds.y1), vx: 0, vy: 0, wx: 0, wy: 0, speed: rnd(0.5, 1.3), pause: 0 };
@@ -97,14 +126,14 @@ function addPerson(x, y, id) {
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02;
   const label = textSprite(p.id); label.position.y = 2.0;
   g.add(bodyM, headM, hit, ring, label); scene.add(g);
-  personMeshes.set(p.id, { g, mat, ring, col });
+  personMeshes.set(p.id, { g, mat, ring, col, label, tid: p.id });
   people.push(p); return p;
 }
 function removePerson(p) {
   const m = personMeshes.get(p.id); if (m) { scene.remove(m.g); personMeshes.delete(p.id); }
   people = people.filter(q => q !== p); if (selected === p) selected = null;
 }
-function clearPeople() { for (const p of [...people]) removePerson(p); }
+function clearPeople() { for (const p of [...people]) removePerson(p); resetTracking(); }
 function scatter(n) { clearPeople(); for (let i = 0; i < n; i++) addPerson(); }
 const scenarios = {
   alone: () => { clearPeople(); addPerson(-1, 0.5); setWalk(false); },
@@ -139,14 +168,22 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.
 function setRay(e) { const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height * 2 - 1)); ray.setFromCamera(ndc, camera); }
 function floorAt(e) { setRay(e); return ray.ray.intersectPlane(plane, hitP) ? { x: hitP.x, y: -hitP.z } : null; }
 function personAt(e) { setRay(e); const hits = ray.intersectObjects([...personMeshes.values()].map(m => m.g.children[2]), false); return hits.length ? hits[0].object.userData.person : null; }
-let dragging = null, orbit = null, hoverHead = -1; const pointers = new Map();
+let dragging = null, orbit = null, hoverHead = -1, selHead = -1; const pointers = new Map();
+function headAt(e, maxPx) {
+  let best = -1, bd = maxPx; const r = canvas.getBoundingClientRect();
+  engine.heads.forEach((h, i) => { const v = W(h.pos[0], h.pos[1], h.pos[2]).project(camera); const d = Math.hypot((v.x * 0.5 + 0.5) * r.width - (e.clientX - r.left), (-v.y * 0.5 + 0.5) * r.height - (e.clientY - r.top)); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointerdown', e => {
   canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); $('hint').classList.add('gone');
   if (pointers.size > 1) { dragging = null; orbit = null; return; }
   const p = personAt(e);
   if (e.button === 2) { if (p) removePerson(p); return; }
-  if (p) { dragging = p; selected = p; } else orbit = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch };
+  if (p) { dragging = p; selected = p; return; }
+  const hh = headAt(e, 16);
+  if (hh >= 0) { selectHead(hh); return; }
+  orbit = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch };
 });
 canvas.addEventListener('pointermove', e => {
   const prev = pointers.get(e.pointerId);
@@ -161,8 +198,7 @@ canvas.addEventListener('pointermove', e => {
   else if (!pointers.size || e.pointerType === 'mouse') {
     canvas.classList.toggle('over', !!personAt(e));
     // the head under the pointer shows its radius
-    let best = -1, bd = 30; const r = canvas.getBoundingClientRect();
-    engine.heads.forEach((h, i) => { const v = W(h.pos[0], h.pos[1], h.pos[2]).project(camera); const d = Math.hypot((v.x * 0.5 + 0.5) * r.width - (e.clientX - r.left), (-v.y * 0.5 + 0.5) * r.height - (e.clientY - r.top)); if (d < bd) { bd = d; best = i; } });
+    const best = headAt(e, 30);
     hoverHead = best;
   }
 });
@@ -179,70 +215,229 @@ function bind(id, out, fmt, set) {
   const upd = () => { o.textContent = fmt(+el.value); el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%'); };
   el.addEventListener('input', () => { upd(); set(+el.value); }); upd();
 }
-bind('iR', 'oR', v => v.toFixed(1) + ' m', v => { venue.zone.radius = v; });
+let reachDirty = true;
+bind('iR', 'oR', v => v.toFixed(1) + ' m', v => { venue.zone.radius = v; reachDirty = true; });
 bind('iSp', 'oSp', v => v.toFixed(2) + ' m', v => { venue.allocation.convergeSpread = v; });
+bind('iHaze', 'oHaze', v => Math.round(v * 100) + '%', v => { haze = v; scene.fog.far = 80 - 40 * v; });
+bind('iSpeed', 'oSpeed', v => v.toFixed(1) + 'x', v => { engine.show.speed = v; });
 $('kZone').addEventListener('change', () => { if (!$('kZone').checked) rings.forEach(r => { r.visible = false; }); });
+$('kCams').addEventListener('change', () => { camGroup.visible = $('kCams').checked; });
 $('kWalk').addEventListener('change', () => { walking = $('kWalk').checked; });
 $('bAdd').addEventListener('click', () => addPerson());
 $('bAlone').addEventListener('click', scenarios.alone); $('bTwo').addEventListener('click', scenarios.two);
 $('bGroup').addEventListener('click', scenarios.group); $('bCrowd').addEventListener('click', scenarios.crowd);
 $('rHeads').textContent = engine.heads.length; $('rH').textContent = venue.truss.height.toFixed(1) + ' m'; $('rSpd').textContent = fx.panSpeed + ' and ' + fx.tiltSpeed + ' deg/s';
+$('sScene').innerHTML = ['playlist', ...SCENES].map(k => `<option value="${k}">${SCENE_NAMES[k]}</option>`).join('');
+$('sMode').value = engine.show.mode; $('sScene').value = engine.show.scene || 'playlist'; $('sIdle').value = (venue.idle && venue.idle.mode) || 'park';
+$('sMode').addEventListener('change', () => { engine.show.mode = $('sMode').value; });
+$('sScene').addEventListener('change', () => { engine.show.scene = $('sScene').value; engine.showTime = 0; });
+$('sIdle').addEventListener('change', () => { venue.idle.mode = $('sIdle').value; });
+let useTracker = true;
+$('kTrack').addEventListener('change', () => { useTracker = $('kTrack').checked; resetTracking(); });
+const spawnWatcher = {};
+
+/* ---------- tracker bookkeeping: which track belongs to which person ---------- */
+let assoc = new Map(), lastTid = new Map(), switches = 0, errAvg = null, missNow = 0;
+function resetTracking() { lastTid.clear(); switches = 0; errAvg = null; }
+function associate(tracked) {
+  assoc = new Map(); missNow = 0; const taken = new Set();
+  const pairs = [];
+  for (const p of people) for (const t of tracked) { const d = Math.hypot(t.x - p.x, t.y - p.y); if (d < 0.8) pairs.push([d, p, t]); }
+  pairs.sort((a, b) => a[0] - b[0]);
+  const donePerson = new Set();
+  for (const [d, p, t] of pairs) { if (donePerson.has(p) || taken.has(t.id)) continue; donePerson.add(p); taken.add(t.id); assoc.set(p.id, { id: t.id, d }); }
+  for (const p of people) {
+    const a = assoc.get(p.id);
+    if (!a) { missNow++; continue; }
+    errAvg = errAvg === null ? a.d : errAvg + (a.d - errAvg) * 0.02;
+    if (lastTid.has(p.id) && lastTid.get(p.id) !== a.id) switches++;
+    lastTid.set(p.id, a.id);
+  }
+}
+
+/* ---------- the engine step, with or without the cameras in between ---------- */
+function stepAll(dt) {
+  if (walking) walk(dt);
+  const truth = people.map(p => ({ id: p.id, x: p.x, y: p.y, vx: p.vx, vy: p.vy }));
+  const tracked = pipe.step(dt, truth);
+  associate(useTracker ? tracked : truth.map(p => ({ id: p.id, x: p.x, y: p.y })));
+  engine.step(dt, useTracker ? tracked : truth);
+}
+
+/* ---------- heatmap ---------- */
+const CELL = 0.5, hmW = Math.round(fw / CELL), hmH = Math.round(fd / CELL);
+const hmCanvas = document.createElement('canvas'); hmCanvas.width = hmW; hmCanvas.height = hmH;
+const hmTex = new THREE.CanvasTexture(hmCanvas); hmTex.magFilter = THREE.LinearFilter; hmTex.minFilter = THREE.LinearFilter;
+const hmMesh = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd), new THREE.MeshBasicMaterial({ map: hmTex, transparent: true, opacity: 0.82, depthWrite: false }));
+hmMesh.rotation.x = -Math.PI / 2; hmMesh.position.set((floor.minX + floor.maxX) / 2, 0.012, -(floor.minY + floor.maxY) / 2); hmMesh.visible = false; scene.add(hmMesh);
+const STOPS = [[0.02, 0.04, 0.2], [0.05, 0.3, 0.6], [0.1, 0.65, 0.65], [0.95, 0.85, 0.25], [1, 1, 1]];
+function cmap(t) { t = Math.max(0, Math.min(1, t)) * (STOPS.length - 1); const i = Math.min(STOPS.length - 2, Math.floor(t)), f = t - i, a = STOPS[i], b = STOPS[i + 1]; return [0, 1, 2].map(c => Math.round(255 * (a[c] + (b[c] - a[c]) * f))); }
+const NONE = [140, 24, 48];
+let hmMode = 'off', hmT = 0, hmMax = 1;
+function heatmap() {
+  const ctx = hmCanvas.getContext('2d'), img = ctx.createImageData(hmW, hmH), R = venue.zone.radius;
+  const vals = new Float32Array(hmW * hmH); let max = 0;
+  const spots = hmMode === 'light' ? engine.state.map((s, i) => { const h = engine.heads[i], hit = floorHit(h.pos, s.dir); if (!hit || s.dimmer < 0.02) return null; const L = Math.hypot(hit[0] - h.pos[0], hit[1] - h.pos[1], h.pos[2]); return { x: hit[0], y: hit[1], sg: Math.max(0.4, L * tanH * 0.7), w: s.dimmer }; }).filter(Boolean) : null;
+  const cams = hmMode === 'cams' ? pipe.cams : null;
+  for (let j = 0; j < hmH; j++) for (let i = 0; i < hmW; i++) {
+    const x = floor.minX + (i + 0.5) * CELL, y = floor.maxY - (j + 0.5) * CELL;       // row 0 is the far edge (max y)
+    let v = 0;
+    if (hmMode === 'reach') { for (const h of engine.heads) if (Math.hypot(h.pos[0] - x, h.pos[1] - y) <= R) v++; }
+    else if (hmMode === 'light') { for (const sp of spots) { const d2 = (sp.x - x) ** 2 + (sp.y - y) ** 2; v += sp.w * Math.exp(-d2 / (2 * sp.sg * sp.sg)); } }
+    else if (cams) { for (const c of cams) if (inView(c, x, y)) v++; }
+    vals[j * hmW + i] = v; if (v > max) max = v;
+  }
+  hmMax = hmMode === 'cams' ? Math.max(1, pipe.cams.length) : hmMode === 'light' ? Math.max(3, Math.ceil(max)) : Math.max(4, max);
+  let zero = 0, two = 0;
+  for (let k = 0; k < vals.length; k++) {
+    const v = vals[k], c = (hmMode === 'light' ? v < 0.03 : v === 0) ? (hmMode === 'light' ? [6, 9, 16] : NONE) : cmap(hmMode === 'light' ? v / hmMax : (v - 0.5) / (hmMax - 0.5));
+    if (v === 0) zero++; if (v >= 2) two++;
+    img.data[k * 4] = c[0]; img.data[k * 4 + 1] = c[1]; img.data[k * 4 + 2] = c[2]; img.data[k * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0); hmTex.needsUpdate = true;
+  const pc = n => Math.round(n / vals.length * 100) + '%';
+  if (hmMode === 'reach') { $('hmLo').textContent = '0 (dark red: no head reaches)'; $('hmHi').textContent = hmMax + ' heads'; $('hmInfo').textContent = `${pc(zero)} of the floor is out of reach of every head, ${pc(two)} is reached by two or more. Change the radius to see it move.`; }
+  else if (hmMode === 'cams') { $('hmLo').textContent = '0 (dark red: no camera)'; $('hmHi').textContent = hmMax + ' cameras'; $('hmInfo').textContent = `${pc(zero)} of the floor is out of sight of every camera, ${pc(two)} is seen by two or more, which is what the merge needs to get a good position.`; }
+  else { $('hmLo').textContent = '0'; $('hmHi').textContent = hmMax + ' beams'; $('hmInfo').textContent = 'Light on the floor right now, from all the beams together.'; }
+  const lg = $('hmLegend').getContext('2d'), w = $('hmLegend').width;
+  for (let x = 0; x < w; x++) { const c = cmap(x / (w - 1)); lg.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; lg.fillRect(x, 0, 1, 14); }
+}
+$('sMap').addEventListener('change', () => { hmMode = $('sMap').value; hmMesh.visible = hmMode !== 'off'; $('hmBox').hidden = hmMode === 'off'; reachDirty = true; });
+
+/* ---------- the tracker map ---------- */
+const trk = $('trk'), tctx = trk.getContext('2d'), TS = trk.width / (fw + 3);
+const toT = (x, y) => [trk.width / 2 + x * TS, trk.height / 2 - y * TS];
+const hexCss = n => '#' + n.toString(16).padStart(6, '0');
+function drawTracker() {
+  const c = tctx, rgb = a => `rgb(${a.map(v => Math.round(v * 255)).join(',')})`;
+  c.fillStyle = '#0b1018'; c.fillRect(0, 0, trk.width, trk.height);
+  pipe.cams.forEach((cm, k) => {
+    const fp = footprint(cm, 16).map(q => toT(Math.max(floor.minX - 0.5, Math.min(floor.maxX + 0.5, q[0])), Math.max(floor.minY - 0.5, Math.min(floor.maxY + 0.5, q[1]))));
+    c.fillStyle = hexCss(CAMCOL[k % CAMCOL.length]) + '14'; c.beginPath(); fp.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); c.closePath(); c.fill();
+  });
+  c.strokeStyle = '#2a3a52'; c.lineWidth = 2; const a = toT(floor.minX, floor.maxY), b = toT(floor.maxX, floor.minY); c.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
+  c.strokeStyle = '#1b2638'; c.lineWidth = 1; c.beginPath();
+  for (let x = Math.ceil(floor.minX); x <= floor.maxX; x += 3) { const p = toT(x, 0); c.moveTo(p[0], a[1]); c.lineTo(p[0], b[1]); }
+  for (let y = Math.ceil(floor.minY); y <= floor.maxY; y += 3) { const p = toT(0, y); c.moveTo(a[0], p[1]); c.lineTo(b[0], p[1]); }
+  c.stroke();
+  pipe.cams.forEach((cm, k) => { const p = toT(cm.pos[0], cm.pos[1]); c.fillStyle = hexCss(CAMCOL[k % CAMCOL.length]); c.fillRect(p[0] - 7, p[1] - 7, 14, 14); c.fillStyle = '#05070d'; c.font = 'bold 11px Helvetica,Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(cm.id, p[0], p[1] + 1); });
+  const camIdx = Object.fromEntries(pipe.cams.map((cm, k) => [cm.id, k]));
+  for (const d of pipe.detections) { const p = toT(d.x, d.y); c.fillStyle = hexCss(CAMCOL[camIdx[d.cam] % CAMCOL.length]); c.globalAlpha = 0.9; c.beginPath(); c.arc(p[0], p[1], d.truth === null ? 6 : 4, 0, 6.2832); d.truth === null ? c.stroke() : c.fill(); }
+  c.globalAlpha = 1;
+  for (const t of pipe.people) {
+    const p = toT(t.x, t.y), col = rgb(personColour(t.id)); c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(p[0] + t.vx * 0.5 * TS, p[1] - t.vy * 0.5 * TS); c.stroke();
+    c.fillStyle = col; c.beginPath(); c.arc(p[0], p[1], 9, 0, 6.2832); c.fill();
+    c.fillStyle = '#05070d'; c.font = 'bold 12px Helvetica,Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t.id, p[0], p[1] + 1);
+  }
+  c.lineWidth = 2.5; c.strokeStyle = '#fff';
+  for (const pr of people) { const p = toT(pr.x, pr.y); c.beginPath(); c.arc(p[0], p[1], 15, 0, 6.2832); c.stroke(); }
+}
+
+/* ---------- the DMX panel ---------- */
+const chName = (() => { const m = {}; for (const [k, v] of Object.entries(fx.channels)) m[v] = k; return m; })();
+const CHLABEL = { pan: 'Pan', panFine: 'Pan fine', tilt: 'Tilt', tiltFine: 'Tilt fine', dimmer: 'Dimmer', red: 'Red', green: 'Green', blue: 'Blue' };
+$('dInfo').textContent = `${new Set(engine.heads.map(h => h.universe)).size} universe, ${engine.heads.length * fx.channelCount} of 512 channels. Art-Net to ${venue.artnet.host}:${venue.artnet.port} at ${venue.artnet.fps} frames per second.`;
+function selectHead(i) { selHead = i; const d = $('dBody').parentElement.closest('details'); drawDmx(true); }
+$('dBody').addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) selectHead(+tr.dataset.i); });
+const uni = $('dUni'), uctx = uni.getContext('2d');
+uni.addEventListener('click', e => { const r = uni.getBoundingClientRect(), col = Math.floor((e.clientX - r.left) / r.width * 32), row = Math.floor((e.clientY - r.top) / r.height * 16), ch = row * 32 + col; const i = engine.heads.findIndex(h => ch >= h.offset && ch < h.offset + fx.channelCount); if (i >= 0) selectHead(i); });
+function drawDmx() {
+  const u = renderUniverses(engine.heads, engine.state, fx).get(0) || new Uint8Array(512);
+  const rows = [];
+  engine.state.forEach((s, i) => {
+    const h = engine.heads[i], c = s.rgb.map(v => Math.round(Math.min(1, v * s.dimmer) * 255));
+    rows.push(`<tr data-i="${i}"${i === selHead ? ' class="sel"' : ''}><td>${h.id}</td><td>${h.address}</td><td class="m">${s.mode}</td><td>${s.pan.toFixed(1)}</td><td>${s.tilt.toFixed(1)}</td><td>${Math.round(s.dimmer * 100)}%</td><td><span class="sw" style="background:rgb(${c})"></span></td></tr>`);
+  });
+  $('dBody').innerHTML = rows.join('');
+  if (selHead >= 0) {
+    const h = engine.heads[selHead], out = [];
+    for (let c = 1; c <= fx.channelCount; c++) {
+      const v = u[h.offset + c - 1], nm = chName[c] ? CHLABEL[chName[c]] || chName[c] : (fx.fixed && fx.fixed[c] !== undefined ? 'fixed' : 'unused');
+      out.push(`<span>${h.address + c - 1}</span><span>${nm}<div class="bar2"><i style="width:${v / 255 * 100}%"></i></div></span><span>${v}</span>`);
+    }
+    $('dSel').innerHTML = `<p class="note">Head ${h.id}, universe ${h.universe}, address ${h.address}: the 16 channels that go out now.</p><div class="ch">${out.join('')}</div>`;
+  } else $('dSel').innerHTML = '<p class="note">Click a row, a cell or a head in the 3D view to see its channels.</p>';
+  const cw = uni.width / 32, ch = uni.height / 16;
+  uctx.fillStyle = '#0b1018'; uctx.fillRect(0, 0, uni.width, uni.height);
+  for (let k = 0; k < 512; k++) { const v = u[k]; uctx.fillStyle = `rgb(${v},${v},${v})`; uctx.fillRect((k % 32) * cw + 1, Math.floor(k / 32) * ch + 1, cw - 2, ch - 2); }
+  if (selHead >= 0) { const h = engine.heads[selHead]; uctx.strokeStyle = '#e6a23c'; uctx.lineWidth = 2; for (let k = h.offset; k < h.offset + fx.channelCount; k++) uctx.strokeRect((k % 32) * cw + 1, Math.floor(k / 32) * ch + 1, cw - 2, ch - 2); }
+}
 
 /* ---------- frame ---------- */
-const tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3(), tmpC = new THREE.Color();
+const tmpV = new THREE.Vector3(), tmpC = new THREE.Color();
 function draw() {
-  const R = venue.zone.radius;
+  const R = venue.zone.radius, allRings = $('kZone').checked;
   engine.state.forEach((s, i) => {
     const r = rigs[i], h = engine.heads[i];
     const d = tmpV.set(s.dir[0], s.dir[2], -s.dir[1]);          // beam direction in three.js axes
     r.body.position.copy(W(h.pos[0], h.pos[1], h.pos[2])).addScaledVector(d, 0.2);
     r.body.quaternion.setFromUnitVectors(DOWN, d);
     r.lens.position.copy(W(h.pos[0], h.pos[1], h.pos[2])).addScaledVector(d, 0.42); r.lens.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.clone().negate());
-    const hit = floorHit(h.pos, s.dir), L = hit ? Math.hypot(hit[0] - h.pos[0], hit[1] - h.pos[1], hit[2] - h.pos[2]) : 14;
+    const hit = floorHit(h.pos, s.dir), L = hit ? Math.hypot(hit[0] - h.pos[0], hit[1] - h.pos[1], hit[2] - h.pos[2]) : 16;
     tmpC.setRGB(s.rgb[0] * s.dimmer, s.rgb[1] * s.dimmer, s.rgb[2] * s.dimmer);
     r.lens.material.color.copy(tmpC);
-    r.beam.visible = s.dimmer > 0.02;
+    const on = s.dimmer > 0.02;
+    r.beam.visible = on;
     r.beam.position.copy(W(h.pos[0], h.pos[1], h.pos[2])).addScaledVector(d, 0.42);
     r.beam.quaternion.setFromUnitVectors(DOWN, d); r.beam.scale.set(L * tanH, L, L * tanH);
-    r.beam.material.color.copy(tmpC);
-    r.spot.visible = !!hit && s.dimmer > 0.02;
-    if (hit) { r.spot.position.set(hit[0], 0.03, -hit[1]); const sc = Math.max(0.15, L * tanH); r.spot.scale.set(sc, sc, sc); r.spot.material.color.copy(tmpC); }
-    const z = rings[i], all = $('kZone').checked, on = all || hoverHead === i;
-    z.visible = on; if (on) { z.scale.set(R, 1, R); z.material.opacity = hoverHead === i ? 0.9 : 0.3; }
+    r.beam.material.uniforms.uColor.value.setRGB(s.rgb[0] * s.dimmer, s.rgb[1] * s.dimmer, s.rgb[2] * s.dimmer); r.beam.material.uniforms.uHaze.value = haze;
+    r.halo.visible = on; if (on) { r.halo.position.copy(r.lens.position); const sc = 0.5 + 1.6 * haze; r.halo.scale.set(sc, sc, 1); r.halo.material.color.copy(tmpC); r.halo.material.opacity = 0.5 + 0.5 * haze; }
+    r.spot.visible = !!hit && on;
+    if (hit) { r.spot.position.set(hit[0], 0.03, -hit[1]); const sc = Math.max(0.35, L * tanH * 1.5); r.spot.scale.set(sc, sc, sc); r.spot.material.color.copy(tmpC); }
+    const z = rings[i], onR = allRings || hoverHead === i || selHead === i;
+    z.visible = onR; if (onR) { z.scale.set(R, 1, R); z.material.opacity = (hoverHead === i || selHead === i) ? 0.9 : 0.3; z.material.color.setHex(selHead === i ? 0xe6a23c : 0x4a78c8); }
   });
-  for (const pr of engine.persons) {
-    const m = personMeshes.get(pr.id), p = people.find(q => q.id === pr.id); if (!m || !p) continue;
+  for (const p of people) {
+    const m = personMeshes.get(p.id); if (!m) continue;
+    const a = assoc.get(p.id), tid = a ? a.id : null;
+    if (tid !== m.tid) {                                         // a new track number: new colour and number, so you see it
+      m.tid = tid;
+      const c = tid === null ? [0.35, 0.37, 0.4] : personColour(tid); m.col.setRGB(c[0], c[1], c[2]);
+      m.mat.color.copy(m.col).multiplyScalar(0.55); m.ring.material.color.copy(m.col);
+      drawLabel(m.label.userData.c, tid === null ? '-' : tid); m.label.material.map.needsUpdate = true;
+    }
+    const pr = engine.persons.find(q => q.id === tid);
     m.g.position.set(p.x, 0, -p.y);
-    const e = Math.min(0.55, pr.beams * 0.09); m.mat.emissive.setRGB(m.col.r * e, m.col.g * e, m.col.b * e);
-    m.ring.material.opacity = 0.2 + Math.min(0.6, pr.beams * 0.1);
+    const e = Math.min(0.55, (pr ? pr.beams : 0) * 0.09); m.mat.emissive.setRGB(m.col.r * e, m.col.g * e, m.col.b * e);
+    m.ring.material.opacity = 0.2 + Math.min(0.6, (pr ? pr.beams : 0) * 0.1);
   }
   setCamera(); renderer.render(scene, camera);
 }
-let last = 0, statT = 0, stopped = /[?&]stop/.test(location.search);
+let last = 0, statT = 0, trkT = 0, dmxT = 0, hmT2 = 0, stopped = /[?&]stop/.test(location.search);
 function updateStats() {
   const ps = engine.persons, st = engine.state;
-  $('sPeople').textContent = ps.length;
+  $('sPeople').textContent = people.length;
   $('sLit').textContent = st.filter(s => s.target !== null).length + ' of ' + st.length;
   $('sLocked').textContent = st.filter(s => s.mode === 'locked' || s.mode === 'nearest').length;
   $('sShared').textContent = st.filter(s => s.mode === 'spread').length;
+  $('sParked').textContent = st.filter(s => s.mode === 'parked').length;
+  $('sNow').textContent = engine.showing ? SCENE_NAMES[engine.scene] : (engine.show.mode === 'auto' ? 'People (show when empty)' : engine.show.mode === 'show' ? '-' : 'People');
+  $('tErr').textContent = errAvg === null ? '-' : errAvg.toFixed(2) + ' m';
+  $('tMiss').textContent = useTracker ? `${missNow} of ${people.length}` : 'tracker is off';
+  $('tSw').textContent = useTracker ? String(switches) : '-';
   const list = $('pList'); list.innerHTML = '';
   for (const p of [...ps].sort((a, b) => b.beams - a.beams).slice(0, 40)) {
     const li = document.createElement('li'), c = p.colour.map(v => Math.round(v * 255)).join(',');
     const what = p.locked > 0 ? 'alone in reach of ' + p.locked : (p.beams ? 'shared' : 'not lit now');
-    li.innerHTML = `<i style="background:rgb(${c})"></i><span class="n">Person ${p.id}</span><span class="m">${p.beams} ${p.beams === 1 ? 'beam' : 'beams'}, ${what}</span>`;
+    li.innerHTML = `<i style="background:rgb(${c})"></i><span class="n">${useTracker ? 'Track' : 'Person'} ${p.id}</span><span class="m">${p.beams} ${p.beams === 1 ? 'beam' : 'beams'}, ${what}</span>`;
     list.appendChild(li);
   }
 }
+function panels(dt) {
+  trkT += dt; if (trkT > 0.1) { trkT = 0; drawTracker(); }
+  dmxT += dt; if (dmxT > 0.15) { dmxT = 0; if ($('dBody').closest('details').open) drawDmx(); }
+  hmT2 += dt; if (hmMode !== 'off' && (reachDirty || (hmMode === 'light' && hmT2 > 0.2))) { hmT2 = 0; reachDirty = false; heatmap(); }
+}
 function frame(ts) {
   const dt = Math.min(0.05, last ? (ts - last) / 1000 : 0.016); last = ts;
-  if (!stopped) {
-    if (walking) walk(dt);
-    engine.step(dt, people.map(p => ({ id: p.id, x: p.x, y: p.y, vx: p.vx, vy: p.vy })));
-  }
-  draw();
+  if (!stopped) stepAll(dt);
+  draw(); panels(dt);
   statT += dt; if (statT > 0.25) { statT = 0; updateStats(); }
   requestAnimationFrame(frame);
 }
-resize(); scenarios.crowd();
-window.__wb = { engine, get people() { return people; }, scenarios, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) { if (walking) walk(dt); engine.step(dt, people.map(p => ({ id: p.id, x: p.x, y: p.y, vx: p.vx, vy: p.vy }))); } draw(); updateStats(); }, stop() { stopped = true; }, draw, cam };
+resize(); scenarios.crowd(); drawDmx(); drawTracker();
+window.__wb = { engine, pipe, get people() { return people; }, scenarios, get switches() { return switches; }, get missNow() { return missNow; },
+  step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) stepAll(dt); draw(); updateStats(); drawTracker(); drawDmx(); if (hmMode !== 'off') heatmap(); },
+  setMap(m) { $('sMap').value = m; $('sMap').dispatchEvent(new Event('change')); }, openAll() { document.querySelectorAll('details').forEach(d => { d.open = true; }); },
+  stop() { stopped = true; }, draw, cam, selectHead };
 requestAnimationFrame(frame);

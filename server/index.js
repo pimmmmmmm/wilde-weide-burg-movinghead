@@ -4,6 +4,7 @@
 //   node server/index.js                       listen for the tracker and send Art-Net to the address in the config
 //   node server/index.js --sim-people 12       walk 12 simulated people around instead (no cameras needed)
 //   node server/index.js --dry                 do not send anything, only print what would happen
+//   node server/index.js --mode auto           follow | show | auto (show while the floor is empty). --scene wave: one scene, see src/core/show.js
 //   node server/index.js --config my.json      another venue file
 //   node server/index.js --host 192.168.1.50   send Art-Net to one node instead of broadcasting
 //
@@ -25,6 +26,8 @@ if (opt('input-port', false)) venue.input.udpPort = Number(opt('input-port'));
 const dry = !!opt('dry', false), simN = Number(opt('sim-people', 0));
 const duration = Number(opt('seconds', 0));                    // stop by itself after this many seconds (for tests)
 
+if (opt('mode', false)) venue.show.mode = opt('mode');
+if (opt('scene', false)) venue.show.scene = opt('scene');
 const engine = new Engine(venue);
 const fx = venue.fixture, fps = venue.artnet.fps || 40;
 
@@ -80,7 +83,7 @@ const timer = setInterval(() => {
   if (Date.now() - lastStatus > 2000) {
     lastStatus = Date.now();
     const st = engine.state, c = m => st.filter(s => s.mode === m).length;
-    console.log(`people ${people.length} | heads: locked ${c('locked')}, shared ${c('spread')}, nearest ${c('nearest')}, ambient ${c('ambient')} | frames ${n}${dry ? ' (dry run)' : ''}`);
+    console.log(`people ${people.length} | heads: locked ${c('locked')}, shared ${c('spread')}, nearest ${c('nearest')}, parked ${c('parked') + c('ambient')}, show ${c('show')} | frames ${n}${dry ? ' (dry run)' : ''}`);
   }
   if (duration && Date.now() - started > duration * 1000) stop();
 }, 1000 / fps);

@@ -6,9 +6,16 @@
 
 - **Exactly one person** in reach: the head locks on them. A person alone in a corner gets every head that reaches them, so many beams cross on one person.
 - **Several people** in reach: the head picks one of them, and the heads divide themselves over the people so everybody gets about the same number of beams, and nobody is left dark while another gets ten.
-- **Nobody** in reach: the head stays in an ambient position (straight down, dimmed).
+- **Nobody** in reach: the head goes dark and tilts up (parked). `idle.mode` in the config can bring back the old dim sweep under the head. A head that wakes up from park stays dark until its beam is near the person, so you do not see it swing through the room.
 
-Open `index.html` (or the GitHub Pages link of this repo) to try it without any hardware: add people, drag them around, let a crowd walk, change the radius.
+**Show mode:** `show.mode` is `follow` (people), `show` (scenes, people are ignored) or `auto` (show while the floor is empty, follow as soon as somebody walks in). Scenes: wave, circle chase, curtain, rotating cross, cathedral (beams up and out, best with haze) and a breathing ring. `playlist` goes through all of them with a short blackout in between. Same on the server: `node server/index.js --mode auto --scene wave`.
+
+Open `index.html` (or the GitHub Pages link of this repo) to try it without any hardware:
+- add people, drag them around, let a crowd walk, change the radius;
+- **cameras and tracker:** the four cameras and what they see are drawn in the room, and a map shows what the tracker makes of the people (misses, noise, delay, track numbers that swap). The lights follow the tracked people by default, so you see the real pipeline and not the perfect truth; untick the box to compare;
+- **haze** slider for the look of the beams, and a **heatmap** on the floor: how many heads reach a spot, the light on the floor right now, or how many cameras see a spot (good for placing truss and cameras);
+- a live **DMX panel**: pan, tilt and dimmer per head, the 16 channels that go out for the head you click, and the whole universe at a glance;
+- **show mode** with the scenes above.
 
 ## What is in here
 
@@ -19,6 +26,7 @@ Open `index.html` (or the GitHub Pages link of this repo) to try it without any 
 | `server/index.js` | Takes people over UDP, runs the engine at 40 fps and sends Art-Net. |
 | `tracker/` | Python: people in camera images to people on the floor (YOLO, homography, merging cameras, tracking). |
 | `config/venue.json` | Everything that is specific to the venue and the fixture. |
+| `src/core/show.js`, `src/core/tracker.js` | The show scenes, and the camera model and tracker used by the simulator (same algorithm as `tracker/fusion.py`). |
 | `test/`, `tracker/test_fusion.py` | Tests. `npm test` and `python3 tracker/test_fusion.py`. |
 
 ```
@@ -81,6 +89,7 @@ Everything is in `config/venue.json`.
 | `allocation.fairness` | Pulls attention towards people who got little. With more people than heads it makes the attention rotate. |
 | `allocation.convergeSpread` | When several heads aim at one person they aim at a small circle around them, so there is a crown of beams and not one dot. |
 | `allocation.lead` | Seconds the heads look ahead of a walking person. |
+| `idle.mode`, `idle.parkNadir` | What a head does with nobody in reach: `park` (dark, tilted up; `parkNadir` is the angle from straight down, 90 is level, 135 is the most the fixture can do) or `dim`. |
 | `fixture.panSpeed`, `tiltSpeed` | The fastest the heads may turn (degrees per second). Set them to what your fixture can do. |
 
 ## How it works in a few lines
@@ -92,7 +101,7 @@ Everything is in `config/venue.json`.
 
 ## What is tested, what is not
 
-Tested (`npm test`, 18 tests, and `tracker/test_fusion.py`): the allocation (lone person, two people sharing, crowds, edge flicker), the pan/tilt maths, speed limits, the DMX channel layout, the Art-Net packets and the server end to end over UDP, calibration, merging cameras and keeping person numbers while people walk.
+Tested (`npm test`, 29 tests, including parking and waking, every show scene within the fixture's range and speed, auto mode, and the simulated camera pipeline, and `tracker/test_fusion.py`): the allocation (lone person, two people sharing, crowds, edge flicker), the pan/tilt maths, speed limits, the DMX channel layout, the Art-Net packets and the server end to end over UDP, calibration, merging cameras and keeping person numbers while people walk.
 
 **Not tested: real cameras, real moving heads and real DMX hardware.** The fixture defaults are assumptions. Expect to spend the first session calibrating pan/tilt zero and the camera marks.
 

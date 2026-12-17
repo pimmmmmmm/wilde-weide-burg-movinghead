@@ -85,6 +85,7 @@ class Tracker:
     confirm_hits: int = 3
     max_age: float = 1.0
     max_speed: float = 4.0
+    dup_dist: float = 0.5
     tracks: list = field(default_factory=list)
     _next: int = 1
 
@@ -128,5 +129,14 @@ class Tracker:
                 self.tracks.append(Track(self._next, mx, my))
                 self._next += 1
         self.tracks = [t for t in self.tracks if t.missed <= (self.max_age if t.confirmed else 0.3)]
+        dup = set()                                                     # one person split in two by the cameras: the younger track goes
+        for a in range(len(self.tracks)):
+            for b in range(a + 1, len(self.tracks)):
+                A, B = self.tracks[a], self.tracks[b]
+                if id(A) in dup or id(B) in dup or math.hypot(A.x - B.x, A.y - B.y) > self.dup_dist:
+                    continue
+                dup.add(id(B) if A.hits >= B.hits else id(A))
+        if dup:
+            self.tracks = [t for t in self.tracks if id(t) not in dup]
         return [{"id": t.id, "x": round(t.x, 3), "y": round(t.y, 3), "vx": round(t.vx, 3), "vy": round(t.vy, 3)}
                 for t in self.tracks if t.confirmed]
