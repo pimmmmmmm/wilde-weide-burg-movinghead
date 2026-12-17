@@ -48,8 +48,8 @@
   },
   "show": {
     "_note": "mode: 'follow' people, 'show' (scenes, ignores people) or 'auto' (show while the floor is empty, follow when somebody comes in). scene: 'playlist' or one name from src/core/show.js.",
-    "mode": "follow",
-    "scene": "playlist",
+    "mode": "auto",
+    "scene": "cathedral",
     "speed": 1,
     "sceneSeconds": 16,
     "autoDelay": 2

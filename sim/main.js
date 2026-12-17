@@ -133,7 +133,7 @@ function removePerson(p) {
   const m = personMeshes.get(p.id); if (m) { scene.remove(m.g); personMeshes.delete(p.id); }
   people = people.filter(q => q !== p); if (selected === p) selected = null;
 }
-function clearPeople() { for (const p of [...people]) removePerson(p); resetTracking(); }
+function clearPeople() { for (const p of [...people]) removePerson(p); arrivals.length = 0; resetTracking(); }
 function scatter(n) { clearPeople(); for (let i = 0; i < n; i++) addPerson(); }
 const scenarios = {
   nobody: () => { clearPeople(); },
@@ -142,13 +142,35 @@ const scenarios = {
   group: () => { clearPeople(); addPerson(-7.5, -1); for (const [x, y] of [[5, -1], [6.2, 0.4], [4.4, 1.2], [6.6, -1.6], [5.4, 2.2]]) addPerson(x, y); },
   crowd: () => { scatter(16); },
 };
+/* People can walk out of the space and others walk in: a waypoint is sometimes outside the floor; whoever gets there is gone,
+   and a new person comes in from some edge a few seconds later. */
+const arrivals = [];
+function edgePoint(out) {
+  const side = Math.floor(Math.random() * 4), t = Math.random();
+  if (side === 0) return [floor.minX - out, rnd(floor.minY, floor.maxY)];
+  if (side === 1) return [floor.maxX + out, rnd(floor.minY, floor.maxY)];
+  if (side === 2) return [rnd(floor.minX, floor.maxX), floor.minY - out];
+  return [rnd(floor.minX, floor.maxX), floor.maxY + out];
+}
 function walk(dt) {
-  for (const p of people) {
+  const leaveOn = $('kLeave').checked;
+  if (!leaveOn) arrivals.length = 0;
+  for (const p of [...people]) {
     if (p === dragging) { p.vx = p.vy = 0; continue; }
     if (p.pause > 0) { p.pause -= dt; p.vx = p.vy = 0; continue; }
     const dx = p.wx - p.x, dy = p.wy - p.y, d = Math.hypot(dx, dy);
-    if (d < 0.2) { p.wx = rnd(bounds.x0, bounds.x1); p.wy = rnd(bounds.y0, bounds.y1); p.speed = rnd(0.5, 1.3); if (Math.random() < 0.4) p.pause = rnd(0.5, 4); continue; }
+    if (d < 0.2) {
+      if (p.leaving) { removePerson(p); arrivals.push(rnd(1.5, 7)); continue; }
+      p.speed = rnd(0.5, 1.3);
+      if (leaveOn && Math.random() < 0.1) { [p.wx, p.wy] = edgePoint(1.6); p.leaving = true; }
+      else { p.wx = rnd(bounds.x0, bounds.x1); p.wy = rnd(bounds.y0, bounds.y1); if (Math.random() < 0.4) p.pause = rnd(0.5, 4); }
+      continue;
+    }
     p.vx = dx / d * p.speed; p.vy = dy / d * p.speed; p.x += p.vx * dt; p.y += p.vy * dt;
+  }
+  for (let i = arrivals.length - 1; i >= 0; i--) {
+    arrivals[i] -= dt;
+    if (arrivals[i] <= 0) { arrivals.splice(i, 1); const [x, y] = edgePoint(0.8); addPerson(x, y); }
   }
 }
 let walking = true; function setWalk(on) { walking = on; $('kWalk').checked = on; }
@@ -226,7 +248,7 @@ bind('iSpeed', 'oSpeed', v => v.toFixed(1) + 'x', v => { engine.show.speed = v; 
 const iPeople = $('iPeople');
 function paintPeople() { iPeople.style.setProperty('--p', (iPeople.value / iPeople.max * 100) + '%'); $('oPeople').textContent = iPeople.value; }
 iPeople.addEventListener('input', () => {                        // more people: new ones walk in; fewer: the last ones leave
-  const n = +iPeople.value;
+  const n = +iPeople.value; arrivals.length = 0;
   while (people.length < n) addPerson();
   while (people.length > n) removePerson(people[people.length - 1]);
   paintPeople();
