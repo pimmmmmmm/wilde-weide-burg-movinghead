@@ -24,7 +24,7 @@ const sun = new THREE.DirectionalLight(0xffffff, 0.35); sun.position.set(-4, 12,
 
 // floor
 const fw = floor.maxX - floor.minX, fd = floor.maxY - floor.minY;
-const GROUND_SIZE = Math.max(fw, fd) + 120, TILE = 8;   // a big field, so the horizon is ground and not sky
+const GROUND_SIZE = Math.max(fw, fd) + 120, TILE = 6;   // a big field, so the horizon is ground and not sky
 const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE), new THREE.MeshBasicMaterial({ color: 0x0b1018 }));
 floorMesh.rotation.x = -Math.PI / 2; scene.add(floorMesh);
 function noiseTexture(draw) {          // a seamless 512 px tile, drawn once per ground type
@@ -41,15 +41,29 @@ const GROUNDS = {
     for (let i = 0; i < 9000; i++) { const l = 55 + rand() * 80; g.fillStyle = `hsl(${85 + rand() * 30},${45 + rand() * 25}%,${l * 0.42}%)`; wrapDot(g, N, rand() * N, rand() * N, 1.2, 2 + rand() * 4); }
     for (let i = 0; i < 140; i++) { g.fillStyle = rand() < 0.5 ? 'rgba(235,225,150,.8)' : 'rgba(255,255,255,.75)'; wrapDot(g, N, rand() * N, rand() * N, 2, 2); }   // a few wild flowers
   }) },
-  sand: { night: 0x4a4a52, tex: noiseTexture((g, N) => {
-    g.fillStyle = '#d9c28f'; g.fillRect(0, 0, N, N);
-    for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(${200 + rand() * 30 | 0},${170 + rand() * 30 | 0},${110 + rand() * 30 | 0},0.22)`; const r = 25 + rand() * 60; g.beginPath(); g.arc(rand() * N, rand() * N, r, 0, 7); g.fill(); }
-    g.strokeStyle = 'rgba(150,120,70,.10)'; g.lineWidth = 2; for (let y = 10; y < N; y += 26) { g.beginPath(); for (let x = 0; x <= N; x += 8) g.lineTo(x, y + Math.sin(x / N * 6.283 * 2 + y) * 4); g.stroke(); }   // wind ripples
-    for (let i = 0; i < 14000; i++) { const d = rand(); g.fillStyle = d < 0.5 ? 'rgba(120,95,55,.35)' : 'rgba(255,245,215,.45)'; wrapDot(g, N, rand() * N, rand() * N, 1.4, 1.4); }
+  sand: { night: 0x77705f, tex: noiseTexture((g, N) => {
+    const grad = g.createLinearGradient(0, 0, N, N); grad.addColorStop(0, '#dcc593'); grad.addColorStop(0.5, '#cfb47c'); grad.addColorStop(1, '#dcc593'); g.fillStyle = grad; g.fillRect(0, 0, N, N);
+    for (let i = 0; i < 70; i++) {                                                                      // big soft patches: damp and dry sand
+      const r = 30 + rand() * 80, x = rand() * N, y = rand() * N, d = rand() < 0.5;
+      for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) { const q = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r); q.addColorStop(0, d ? 'rgba(150,115,60,.22)' : 'rgba(255,240,200,.25)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r); }
+    }
+    for (let y = 6; y < N; y += 22) {                                                                    // wind ripples: a dark line with a light line next to it
+      const ph = rand() * 6.283, amp = 3 + rand() * 4, f = 1 + Math.floor(rand() * 3);
+      for (const [off, col, w] of [[0, 'rgba(120,88,40,.30)', 2.2], [3, 'rgba(255,244,214,.38)', 2]]) {
+        g.strokeStyle = col; g.lineWidth = w; g.beginPath();
+        for (let x = 0; x <= N; x += 6) g.lineTo(x, y + off + Math.sin(x / N * 6.283 * f + ph) * amp);
+        g.stroke();
+      }
+    }
+    for (let i = 0; i < 26000; i++) { const t = rand(); g.fillStyle = t < 0.45 ? 'rgba(105,78,40,.45)' : t < 0.8 ? 'rgba(255,246,220,.55)' : 'rgba(170,135,85,.5)'; wrapDot(g, N, rand() * N, rand() * N, 1.6, 1.6); }   // grains
+    for (let i = 0; i < 70; i++) {                                                                       // small stones and shell bits, each with a little shadow
+      const x = rand() * N, y = rand() * N, rx = 1.6 + rand() * 3, ry = rx * (0.6 + rand() * 0.3), c = rand() < 0.5 ? '#efe6d2' : '#a99673';
+      for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) { g.fillStyle = 'rgba(80,60,30,.35)'; g.beginPath(); g.ellipse(x + dx + 1.5, y + dy + 1.5, rx, ry, 0.4, 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.ellipse(x + dx, y + dy, rx, ry, 0.4, 0, 7); g.fill(); }
+    }
   }) },
   dark: { night: 0xffffff, tex: null },
 };
-let ground = 'grass';
+let ground = 'sand';
 function setGround(k) { ground = k; floorMesh.material.map = GROUNDS[k].tex; floorMesh.material.needsUpdate = true; setDay(day); }
 const grid = new THREE.GridHelper(Math.max(fw, fd) + 8, Math.round(Math.max(fw, fd) + 8), 0x1d2a3c, 0x121a26); grid.position.y = 0.005; scene.add(grid);
 { // the edge of the floor area
@@ -290,12 +304,12 @@ function setDay(d) {                    // lighting, sky, floor and truss for th
   ambient.intensity = 0.9 + 0.9 * d; sun.intensity = 0.35 + 1.25 * d;
   if (ground === 'dark') floorMesh.material.color.copy(new THREE.Color(0x0b1018).lerp(new THREE.Color(0x8a949c), d));
   else floorMesh.material.color.set(GROUNDS[ground].night).lerp(new THREE.Color(0xffffff), d);   // the texture is multiplied by this
-  grid.material.transparent = true; grid.material.opacity = (1 - 0.65 * d) * (ground === 'dark' ? 1 : 0.3);
+  grid.material.transparent = true; grid.material.opacity = (1 - 0.65 * d) * (ground === 'dark' ? 1 : 0.18);
   trussMat.color.copy(new THREE.Color(0x6d7a8f).lerp(new THREE.Color(0x2e3846), d)); edgeMat.color.copy(new THREE.Color(0x3a4d6b).lerp(new THREE.Color(0x1d2a3c), d));
 }
 $('sGround').addEventListener('change', e => setGround(e.target.value));
 bind('iDay', 'oDay', v => v === 0 ? 'Night' : v === 1 ? 'Day' : v < 0.5 ? 'Dusk' : 'Morning', setDay);
-setGround('grass');
+setGround('sand');
 bind('iDance', 'oDance', v => v === 0 ? 'off' : Math.round(v * 100) + '%', v => { danceShare = v; });
 bind('iCalm', 'oCalm', v => v === 0 ? 'off (fastest)' : Math.round(v * 100) + '%', v => { venue.motion.calm = v; });
 bind('iSpeed', 'oSpeed', v => v.toFixed(1) + 'x', v => { engine.show.speed = v; });
