@@ -111,10 +111,11 @@ let danceShare = 0.6;                   // share of the stops that are a dance
 let day = 0;                            // 0 night, 1 day
 let haze = 0.5;                         // fixed: no control in the page
 const rigs = engine.heads.map(h => {
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.42, 14), new THREE.MeshLambertMaterial({ color: 0x20242b }));
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.42, 14), new THREE.MeshLambertMaterial({ color: 0x5a6578, emissive: 0x1c222c }));
   const lens = new THREE.Mesh(new THREE.CircleGeometry(0.11, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.36), new THREE.MeshLambertMaterial({ color: 0x20242b }));
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.36), new THREE.MeshLambertMaterial({ color: 0x5a6578, emissive: 0x1c222c }));
   base.position.copy(W(h.pos[0], h.pos[1], h.pos[2] + 0.2));
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), new THREE.MeshBasicMaterial({ color: 0xcfe0f5 })); led.position.copy(W(h.pos[0], h.pos[1], h.pos[2] + 0.3)); scene.add(led);   // a small light on every head, so even a dark or parked head can be seen
   const beam = new THREE.Mesh(beamGeo, beamMaterial());
   const spot = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
   spot.rotation.x = -Math.PI / 2;
@@ -249,7 +250,7 @@ function setCamera() {
   camera.position.set(cam.target.x + cam.r * Math.sin(cam.yaw) * cp, cam.target.y + cam.r * Math.sin(cam.pitch), cam.target.z + cam.r * Math.cos(cam.yaw) * cp);
   camera.lookAt(cam.target);
 }
-const views = { vFront: { yaw: 0, pitch: 0.5, r: 30 }, vTop: { yaw: 0, pitch: 1.5, r: 32 }, vFloor: { yaw: 0.35, pitch: 0.06, r: 13 } };
+const views = { vFront: { yaw: 0, pitch: 0.5, r: 30 }, vTop: { yaw: 0, pitch: 1.5, r: 32 }, vFloor: { yaw: 0.35, pitch: 0.1, r: 21 } };
 for (const k of Object.keys(views)) $(k).addEventListener('click', () => { Object.assign(cam, views[k]); for (const j of Object.keys(views)) $(j).classList.toggle('on', j === k); });
 function resize() { const w = sheet.clientWidth, h = sheet.clientHeight; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); camera.aspect = w / h;
   // a narrow or tall view: open the field of view so the whole truss stays in the picture and no head falls outside it
