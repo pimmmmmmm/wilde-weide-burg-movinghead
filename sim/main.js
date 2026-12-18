@@ -100,7 +100,7 @@ pipe.cams.forEach((c, k) => {
 
 /* ---------- people ---------- */
 let people = [], nextId = 1, selected = null;
-const personMeshes = new Map();
+const personMeshes = new Map(); let personT = performance.now();
 const bounds = { x0: floor.minX + 0.5, x1: floor.maxX - 0.5, y0: floor.minY + 0.5, y1: floor.maxY - 0.5 };
 const rnd = (a, b) => a + Math.random() * (b - a);
 function drawLabel(c, txt) {
@@ -117,16 +117,27 @@ function addPerson(x, y, id) {
   p.wx = rnd(bounds.x0, bounds.x1); p.wy = rnd(bounds.y0, bounds.y1);   // everybody sets off straight away
   nextId = Math.max(nextId, p.id + 1);
   const col = new THREE.Color().setRGB(...personColour(p.id));
-  const mat = new THREE.MeshLambertMaterial({ color: col.clone().multiplyScalar(0.55), emissive: 0x000000 });
-  const g = new THREE.Group();
-  const bodyM = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 1.25, 14), mat); bodyM.position.y = 0.62;
-  const headM = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), mat); headM.position.y = 1.5;
+  const mat = new THREE.MeshLambertMaterial({ color: col.clone().multiplyScalar(0.55), emissive: 0x000000 });       // clothes: the colour of the track
+  const SKIN = [0xf1c9a5, 0xe0ac86, 0xc68642, 0x8d5524, 0xffdbb4, 0xa86f48], HAIR = [0x1c1410, 0x3b2314, 0x6a4a2a, 0xb8894a, 0x8a8f94, 0x2a2a2e];
+  const h = (p.id * 2654435761) >>> 0, pick = (arr, k) => arr[(h >>> k) % arr.length];
+  const skin = new THREE.MeshLambertMaterial({ color: pick(SKIN, 3) }), hair = new THREE.MeshLambertMaterial({ color: pick(HAIR, 9) }), legsM = new THREE.MeshLambertMaterial({ color: 0x23272e }), shoeM = new THREE.MeshLambertMaterial({ color: 0x101114 });
+  const body = new THREE.Group(); body.scale.setScalar(0.93 + ((h >>> 15) % 16) / 100);                              // a little different in height
+  const limb = (mt, r, len, x, y, drop) => { const piv = new THREE.Group(); piv.position.set(x, y, 0); const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 10), mt); m.position.y = -drop; piv.add(m); body.add(piv); return piv; };
+  const legL = limb(legsM, 0.075, 0.6, -0.1, 0.9, 0.38), legR = limb(legsM, 0.075, 0.6, 0.1, 0.9, 0.38);
+  for (const l of [legL, legR]) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.24), shoeM); f.position.set(0, -0.75, 0.05); l.add(f); }
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.3, 6, 14), mat); torso.scale.set(1.18, 1, 0.72); torso.position.y = 1.2; body.add(torso);
+  const armL = limb(mat, 0.05, 0.5, -0.26, 1.4, 0.3), armR = limb(mat, 0.05, 0.5, 0.26, 1.4, 0.3);
+  for (const a of [armL, armR]) { const hand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), skin); hand.position.y = -0.6; a.add(hand); }
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.1, 10), skin); neck.position.y = 1.5; body.add(neck);
+  const headM = new THREE.Mesh(new THREE.SphereGeometry(0.115, 18, 14), skin); headM.scale.set(0.95, 1.08, 1); headM.position.y = 1.64; body.add(headM);
+  const hairM = new THREE.Mesh(new THREE.SphereGeometry(0.124, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hair); hairM.position.set(0, 1.655, -0.012); hairM.rotation.x = -0.2; body.add(hairM);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.34, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.012;
   const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 1.9, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 0.95; hit.userData.person = p;
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 28), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02;
-  const label = textSprite(p.id); label.position.y = 2.0;
-  g.add(bodyM, headM, hit, ring, label); scene.add(g);
-  personMeshes.set(p.id, { g, mat, ring, col, label, tid: p.id });
+  const label = textSprite(p.id); label.position.y = 2.1;
+  const g = new THREE.Group(); g.add(shadow, body, hit, ring, label); scene.add(g);
+  personMeshes.set(p.id, { g, body, hit, mat, ring, col, label, tid: p.id, legs: [legL, legR], arms: [armL, armR], phase: Math.random() * 6, face: Math.random() * 6.28 });
   people.push(p); return p;
 }
 function removePerson(p) {
@@ -190,7 +201,7 @@ window.addEventListener('resize', resize);
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitP = new THREE.Vector3();
 function setRay(e) { const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height * 2 - 1)); ray.setFromCamera(ndc, camera); }
 function floorAt(e) { setRay(e); return ray.ray.intersectPlane(plane, hitP) ? { x: hitP.x, y: -hitP.z } : null; }
-function personAt(e) { setRay(e); const hits = ray.intersectObjects([...personMeshes.values()].map(m => m.g.children[2]), false); return hits.length ? hits[0].object.userData.person : null; }
+function personAt(e) { setRay(e); const hits = ray.intersectObjects([...personMeshes.values()].map(m => m.hit), false); return hits.length ? hits[0].object.userData.person : null; }
 let dragging = null, orbit = null, hoverHead = -1, selHead = -1; const pointers = new Map();
 function headAt(e, maxPx) {
   let best = -1, bd = maxPx; const r = canvas.getBoundingClientRect();
@@ -432,6 +443,7 @@ function draw() {
     const z = rings[i], onR = allRings || hoverHead === i || selHead === i;
     z.visible = onR; if (onR) { z.scale.set(R, 1, R); z.material.opacity = (hoverHead === i || selHead === i) ? 0.9 : 0.3; z.material.color.setHex(selHead === i ? 0xe6a23c : 0x4a78c8); }
   });
+  const lastPersonT = personT; personT = performance.now();
   for (const p of people) {
     const m = personMeshes.get(p.id); if (!m) continue;
     const a = assoc.get(p.id), tid = a ? a.id : null;
@@ -443,6 +455,11 @@ function draw() {
     }
     const pr = engine.persons.find(q => q.id === tid);
     m.g.position.set(p.x, 0, -p.y);
+    const sp = Math.hypot(p.vx, p.vy), dtp = Math.min(0.1, (personT - lastPersonT) / 1000);   // walk cycle: legs and arms swing, the person turns towards where they go
+    if (sp > 0.05) { m.face += Math.atan2(Math.sin(Math.atan2(p.vx, -p.vy) - m.face), Math.cos(Math.atan2(p.vx, -p.vy) - m.face)) * Math.min(1, dtp * 8); m.phase += sp * dtp * 4.5; }
+    const amp = Math.min(1, sp / 1.0) * 0.55, sw = Math.sin(m.phase) * amp;
+    m.g.rotation.y = m.face; m.legs[0].rotation.x = sw; m.legs[1].rotation.x = -sw; m.arms[0].rotation.x = -sw * 0.8; m.arms[1].rotation.x = sw * 0.8;
+    m.body.position.y = Math.abs(Math.sin(m.phase)) * 0.035 * Math.min(1, sp);
     const e = Math.min(0.55, (pr ? pr.beams : 0) * 0.09); m.mat.emissive.setRGB(m.col.r * e, m.col.g * e, m.col.b * e);
     m.ring.material.opacity = 0.2 + Math.min(0.6, (pr ? pr.beams : 0) * 0.1);
   }
