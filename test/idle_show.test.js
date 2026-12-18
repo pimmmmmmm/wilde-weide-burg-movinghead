@@ -205,15 +205,16 @@ test('in a crowd of 16 walking people almost nobody gets a new number', () => {
   assert.ok(seen.size - 16 <= 6, `${seen.size - 16} new numbers among 16 people in 40 s`);
 });
 
-test('people on the floor get colours that are clearly different, and keep them', () => {
-  const e = new Engine(venue()), people = Array.from({ length: 12 }, (_, i) => ({ id: 100 + i * 7, x: -5 + i, y: 0 }));
+test('with up to 10 people on the floor the colours are far apart, there are 30 in all, and everybody keeps theirs', () => {
+  const e = new Engine(venue()), people = Array.from({ length: 10 }, (_, i) => ({ id: 100 + i * 7, x: -5 + i, y: 0 }));
   e.step(1 / 40, people);
   const cols = people.map(p => personColour(p.id));
   for (let a = 0; a < cols.length; a++) for (let b = a + 1; b < cols.length; b++) {
     const d = Math.hypot(cols[a][0] - cols[b][0], cols[a][1] - cols[b][1], cols[a][2] - cols[b][2]);
-    assert.ok(d > 0.3, `colours of ${people[a].id} and ${people[b].id} are too alike (${d.toFixed(2)})`);
+    assert.ok(d > 0.4, `colours of ${people[a].id} and ${people[b].id} are too alike (${d.toFixed(2)})`);
   }
   for (let i = 0; i < 80; i++) e.step(1 / 40, people);
   assert.deepEqual(people.map(p => personColour(p.id)), cols, 'a person keeps their colour');
   assert.equal(new Set(Array.from({ length: PERSON_COLOURS }, (_, i) => personColour(1000 + i).join())).size, PERSON_COLOURS, 'all colours are different');
+  assert.equal(PERSON_COLOURS, 30);
 });

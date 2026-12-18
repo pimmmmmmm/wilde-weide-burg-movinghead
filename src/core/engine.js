@@ -17,11 +17,12 @@ function glide(cur, want, v, vmax, amax, dt) {
   return [cur + v * dt, v];
 }
 
-// Colours of the people. 12 strong colours that are far apart on the colour wheel, then 12 pale ones in between (24 in all).
-// Somebody gets the colour that is used least among the people who are there now, so everybody on the floor looks different
-// for as long as possible, and keeps that colour for as long as they are there. A colour is free again 2 s after its person left.
-const HUES = [0, 28, 52, 80, 120, 160, 188, 214, 244, 274, 302, 332];
-const PALETTE = [...HUES.map(h => hsv(h / 360, 0.92, 1)), ...HUES.map(h => hsv(((h + 15) % 360) / 360, 0.42, 1))];
+// Colours of the people: 30 strong colours. The order matters: the first 10 are 36 degrees apart on the colour wheel, the next 10 sit
+// in between, the last 10 fill the rest (a little darker). Somebody gets the colour that is used least among the people who are there
+// now, so everybody on the floor looks different for as long as possible, and with more than 30 people colours are used twice.
+// A person keeps their colour while they are there, and a colour is free again 2 s after its person left.
+const PALETTE = [];
+for (const [off, val] of [[0, 1], [12, 1], [24, 0.8]]) for (let k = 0; k < 10; k++) PALETTE.push(hsv(((off + 36 * k) % 360) / 360, 0.95, val));
 const book = new Map();                       // person id -> { slot, seen }
 let bookClock = 0;
 export function personColour(id) {
