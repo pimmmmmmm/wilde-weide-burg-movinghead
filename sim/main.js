@@ -245,13 +245,29 @@ let walking = true; function setWalk(on) { walking = on; $('kWalk').checked = on
 
 /* ---------- camera and pointer ---------- */
 const cam = { yaw: 0.0, pitch: 0.5, r: 30, target: W(0, 0, 1.5) };
+/* A slow sway round the scene (on top of the view you chose): it waits while you drag, zoom or pick a view and carries on after a few seconds. */
+const drift = { on: !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), ph: 0, wait: 0, ramp: 0, yaw: 0, pitch: 0, r: 1 };
+function driftTick(dt) {
+  if (pointers.size) drift.wait = Math.max(drift.wait, 4);                   // never while a finger or the mouse is on the view
+  if (!drift.on || drift.wait > 0) { drift.wait = Math.max(0, drift.wait - dt); drift.ramp = 0; return; }
+  drift.ramp = Math.min(1, drift.ramp + dt / 2.5);
+  drift.ph += dt;
+  const k = drift.ramp * drift.ramp * (3 - 2 * drift.ramp) * (1 - Math.exp(-drift.ph * 1.2));
+  drift.yaw = 0.42 * Math.sin(drift.ph * 0.16) * k;                         // about 40 s for a full sway, 24 degrees each way
+  drift.pitch = 0.05 * Math.sin(drift.ph * 0.11 + 1) * k;
+  drift.r = 1 + 0.03 * Math.sin(drift.ph * 0.09 + 2) * k;
+}
+function driftHold(sec = 5) {                                                // the user takes over: keep what is on screen, then pause
+  cam.yaw += drift.yaw; cam.pitch = Math.max(0.04, Math.min(1.5, cam.pitch + drift.pitch)); cam.r *= drift.r;
+  drift.yaw = drift.pitch = 0; drift.r = 1; drift.ph = 0; drift.ramp = 0; drift.wait = sec;
+}
 function setCamera() {
-  const cp = Math.cos(cam.pitch);
-  camera.position.set(cam.target.x + cam.r * Math.sin(cam.yaw) * cp, cam.target.y + cam.r * Math.sin(cam.pitch), cam.target.z + cam.r * Math.cos(cam.yaw) * cp);
+  const pitch = Math.max(0.04, Math.min(1.52, cam.pitch + drift.pitch)), yaw = cam.yaw + drift.yaw, r = cam.r * drift.r, cp = Math.cos(pitch);
+  camera.position.set(cam.target.x + r * Math.sin(yaw) * cp, cam.target.y + r * Math.sin(pitch), cam.target.z + r * Math.cos(yaw) * cp);
   camera.lookAt(cam.target);
 }
 const views = { vFront: { yaw: 0, pitch: 0.5, r: 30 }, vTop: { yaw: 0, pitch: 1.5, r: 32 }, vFloor: { yaw: 0.35, pitch: 0.1, r: 21 } };
-for (const k of Object.keys(views)) $(k).addEventListener('click', () => { Object.assign(cam, views[k]); for (const j of Object.keys(views)) $(j).classList.toggle('on', j === k); });
+for (const k of Object.keys(views)) $(k).addEventListener('click', () => { driftHold(8); Object.assign(cam, views[k]); for (const j of Object.keys(views)) $(j).classList.toggle('on', j === k); });
 function resize() { const w = sheet.clientWidth, h = sheet.clientHeight; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); camera.aspect = w / h;
   // a narrow or tall view: open the field of view so the whole truss stays in the picture and no head falls outside it
   camera.fov = 2 * Math.atan(Math.tan(21 * Math.PI / 180) * Math.min(2.2, Math.max(1, 1.12 / camera.aspect))) * 180 / Math.PI; camera.updateProjectionMatrix(); }
@@ -269,7 +285,7 @@ function headAt(e, maxPx) {
   return best;
 }
 canvas.addEventListener('contextmenu', e => e.preventDefault());
-canvas.addEventListener('pointerdown', e => {
+canvas.addEventListener('pointerdown', e => { driftHold();
   canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); $('hint').classList.add('gone');
   if (pointers.size > 1) { dragging = null; orbit = null; return; }
   const p = personAt(e);
@@ -299,7 +315,7 @@ canvas.addEventListener('pointermove', e => {
 const endPointer = e => { pointers.delete(e.pointerId); if (!pointers.size) { dragging = null; orbit = null; } };
 canvas.addEventListener('pointerup', endPointer); canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('pointerleave', () => { hoverHead = -1; });
-canvas.addEventListener('wheel', e => { e.preventDefault(); cam.r = Math.max(6, Math.min(60, cam.r * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+canvas.addEventListener('wheel', e => { e.preventDefault(); driftHold(); cam.r = Math.max(6, Math.min(60, cam.r * Math.exp(e.deltaY * 0.001))); }, { passive: false });
 canvas.addEventListener('dblclick', e => { const f = floorAt(e); if (f && !personAt(e)) addPerson(Math.max(floor.minX, Math.min(floor.maxX, f.x)), Math.max(floor.minY, Math.min(floor.maxY, f.y))); });
 window.addEventListener('keydown', e => { if ((e.key === 'Delete' || e.key === 'Backspace') && selected && document.activeElement === document.body) removePerson(selected); });
 
@@ -699,14 +715,17 @@ function playTick(dt) {
 function frame(ts) {
   const dt = Math.min(0.05, last ? (ts - last) / 1000 : 0.016); last = ts;
   if (!stopped && dt > 0) { playTick(dt); stepAll(dt); }
+  if (dt > 0) driftTick(dt);
   draw(); panels(dt);
   statT += dt; if (statT > 0.25) { statT = 0; updateStats(); }
   requestAnimationFrame(frame);
 }
+{ const b = $('vDrift'); b.classList.toggle('on', drift.on);
+  b.addEventListener('click', () => { if (drift.on) { driftHold(0); drift.on = false; } else { drift.on = true; drift.ph = 0; drift.ramp = 0; drift.wait = 0; } b.classList.toggle('on', drift.on); }); }
 resize(); scatter(12); paintPeople(); applyDance(); playSet(true); drawDmx(); drawTracker();
 window.__wb = { playSet, playTick, engine, pipe, get people() { return people; }, scenarios, get switches() { return switches; }, get missNow() { return missNow; },
   step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) stepAll(dt); draw(); updateStats(); drawTracker(); drawDmx(); if (hmMode !== 'off') heatmap(); },
   setMap(m) { $('sMap').value = m; $('sMap').dispatchEvent(new Event('change')); }, openAll() { document.querySelectorAll('details').forEach(d => { d.open = true; }); },
-  stop() { stopped = true; }, draw, cam, selectHead,
+  stop() { stopped = true; }, draw, cam, drift, driftTick, selectHead,
   headsInView() { camera.updateMatrixWorld(); return engine.heads.filter(h => { const v = W(h.pos[0], h.pos[1], h.pos[2]).project(camera); return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1; }).length; } };
 requestAnimationFrame(frame);
