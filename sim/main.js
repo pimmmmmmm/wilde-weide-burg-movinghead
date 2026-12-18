@@ -24,7 +24,7 @@ const sun = new THREE.DirectionalLight(0xffffff, 0.35); sun.position.set(-4, 12,
 
 // floor
 const fw = floor.maxX - floor.minX, fd = floor.maxY - floor.minY;
-const GROUND_SIZE = Math.max(fw, fd) + 120, TILE = 6;   // a big field, so the horizon is ground and not sky
+const GROUND_SIZE = Math.max(fw, fd) + 120, TILE = 7;   // a big field, so the horizon is ground and not sky
 const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE), new THREE.MeshBasicMaterial({ color: 0x0b1018 }));
 floorMesh.rotation.x = -Math.PI / 2; scene.add(floorMesh);
 function noiseTexture(draw) {          // a seamless 512 px tile, drawn once per ground type
@@ -41,24 +41,30 @@ const GROUNDS = {
     for (let i = 0; i < 9000; i++) { const l = 55 + rand() * 80; g.fillStyle = `hsl(${85 + rand() * 30},${45 + rand() * 25}%,${l * 0.42}%)`; wrapDot(g, N, rand() * N, rand() * N, 1.2, 2 + rand() * 4); }
     for (let i = 0; i < 140; i++) { g.fillStyle = rand() < 0.5 ? 'rgba(235,225,150,.8)' : 'rgba(255,255,255,.75)'; wrapDot(g, N, rand() * N, rand() * N, 2, 2); }   // a few wild flowers
   }) },
-  sand: { night: 0x77705f, tex: noiseTexture((g, N) => {
-    const grad = g.createLinearGradient(0, 0, N, N); grad.addColorStop(0, '#dcc593'); grad.addColorStop(0.5, '#cfb47c'); grad.addColorStop(1, '#dcc593'); g.fillStyle = grad; g.fillRect(0, 0, N, N);
-    for (let i = 0; i < 70; i++) {                                                                      // big soft patches: damp and dry sand
-      const r = 30 + rand() * 80, x = rand() * N, y = rand() * N, d = rand() < 0.5;
-      for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) { const q = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r); q.addColorStop(0, d ? 'rgba(150,115,60,.22)' : 'rgba(255,240,200,.25)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r); }
+  sand: { night: 0x7a7260, tex: noiseTexture((g, N) => {
+    // a height field of soft wind ripples on slow dunes plus fine grain, lit from one side: that gives sand that looks sculpted
+    const TAU = 6.2831853, H = new Float32Array(N * N), img = g.createImageData(N, N), d = img.data;
+    const grain = new Float32Array(N * N); for (let i = 0; i < grain.length; i++) grain[i] = rand();
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const u = x / N, v = y / N;
+      const w1 = 0.6 * Math.sin(TAU * (u + 2 * v) + 1.3) + 0.4 * Math.sin(TAU * (2 * u - 3 * v) + 0.2);
+      const w2 = Math.sin(TAU * (3 * u + v) + 2.1);
+      const dune = 0.9 * Math.sin(TAU * (u + v) + 0.6) + 0.6 * Math.sin(TAU * (2 * u - v) + 2.4) + 0.4 * Math.sin(TAU * (v * 3 + 1) + 0.9);
+      const rip = Math.sin(TAU * (2 * u + 9 * v) + 2.6 * w1) + 0.45 * Math.sin(TAU * (-3 * u + 13 * v) + 2.2 * w2);
+      H[y * N + x] = dune * 7 + rip * 1.5 + (grain[y * N + x] - 0.5) * 0.55;
     }
-    for (let y = 6; y < N; y += 22) {                                                                    // wind ripples: a dark line with a light line next to it
-      const ph = rand() * 6.283, amp = 3 + rand() * 4, f = 1 + Math.floor(rand() * 3);
-      for (const [off, col, w] of [[0, 'rgba(120,88,40,.30)', 2.2], [3, 'rgba(255,244,214,.38)', 2]]) {
-        g.strokeStyle = col; g.lineWidth = w; g.beginPath();
-        for (let x = 0; x <= N; x += 6) g.lineTo(x, y + off + Math.sin(x / N * 6.283 * f + ph) * amp);
-        g.stroke();
-      }
+    const at = (x, y) => H[((y + N) % N) * N + ((x + N) % N)];
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const sh = Math.max(-1, Math.min(1, ((at(x - 1, y - 1) - at(x + 1, y + 1)) * 0.5) * 0.9));         // light from the top left
+      const gr = grain[y * N + x], k = 0.5 + 0.5 * sh;
+      let r = 205 + 45 * k, gg = 182 + 42 * k, bl = 138 + 38 * k;                                           // from shaded to lit sand
+      const sp = gr > 0.985 ? 1.18 : gr < 0.012 ? 0.7 : 1;                                                  // a few light and dark grains
+      const i = (y * N + x) * 4; d[i] = Math.min(255, r * sp); d[i + 1] = Math.min(255, gg * sp); d[i + 2] = Math.min(255, bl * sp); d[i + 3] = 255;
     }
-    for (let i = 0; i < 26000; i++) { const t = rand(); g.fillStyle = t < 0.45 ? 'rgba(105,78,40,.45)' : t < 0.8 ? 'rgba(255,246,220,.55)' : 'rgba(170,135,85,.5)'; wrapDot(g, N, rand() * N, rand() * N, 1.6, 1.6); }   // grains
-    for (let i = 0; i < 70; i++) {                                                                       // small stones and shell bits, each with a little shadow
-      const x = rand() * N, y = rand() * N, rx = 1.6 + rand() * 3, ry = rx * (0.6 + rand() * 0.3), c = rand() < 0.5 ? '#efe6d2' : '#a99673';
-      for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) { g.fillStyle = 'rgba(80,60,30,.35)'; g.beginPath(); g.ellipse(x + dx + 1.5, y + dy + 1.5, rx, ry, 0.4, 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.ellipse(x + dx, y + dy, rx, ry, 0.4, 0, 7); g.fill(); }
+    g.putImageData(img, 0, 0);
+    for (let i = 0; i < 40; i++) {                                                                          // a few small stones, each with a soft shadow
+      const x = rand() * N, y = rand() * N, rx = 1.3 + rand() * 2.2, ry = rx * (0.65 + rand() * 0.25), c = rand() < 0.5 ? 'rgba(240,232,214,.9)' : 'rgba(168,148,112,.9)';
+      for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) { g.fillStyle = 'rgba(90,68,36,.30)'; g.beginPath(); g.ellipse(x + dx + 1.3, y + dy + 1.3, rx, ry, 0.4, 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.ellipse(x + dx, y + dy, rx, ry, 0.4, 0, 7); g.fill(); }
     }
   }) },
   dark: { night: 0xffffff, tex: null },
@@ -304,7 +310,7 @@ function setDay(d) {                    // lighting, sky, floor and truss for th
   ambient.intensity = 0.9 + 0.9 * d; sun.intensity = 0.35 + 1.25 * d;
   if (ground === 'dark') floorMesh.material.color.copy(new THREE.Color(0x0b1018).lerp(new THREE.Color(0x8a949c), d));
   else floorMesh.material.color.set(GROUNDS[ground].night).lerp(new THREE.Color(0xffffff), d);   // the texture is multiplied by this
-  grid.material.transparent = true; grid.material.opacity = (1 - 0.65 * d) * (ground === 'dark' ? 1 : 0.18);
+  grid.material.transparent = true; grid.material.opacity = (1 - 0.65 * d) * (ground === 'dark' ? 1 : ground === 'sand' ? 0.07 : 0.18);
   trussMat.color.copy(new THREE.Color(0x6d7a8f).lerp(new THREE.Color(0x2e3846), d)); edgeMat.color.copy(new THREE.Color(0x3a4d6b).lerp(new THREE.Color(0x1d2a3c), d));
 }
 $('sGround').addEventListener('change', e => setGround(e.target.value));
