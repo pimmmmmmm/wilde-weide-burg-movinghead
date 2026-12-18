@@ -56,6 +56,7 @@ export class Engine {
       const a = idle.mode === 'dim' ? aimAngles(h.pos, aim, fx, { pan: fx.panZero, tilt: fx.tiltZero }) : { pan: idle.parkPan ?? fx.panZero, tilt: clamp(fx.tiltZero + fx.tiltDir * (idle.parkNadir ?? 120), 0, fx.tiltRange) };
       return { id: h.id, pos: h.pos, target: null, mode: 'parked', aim, pan: a.pan, tilt: a.tilt, dir: beamDirection(a.pan, a.tilt, fx), dimmer: 0, rgb: [1, 0.85, 0.6] };
     });
+    this.home = this.state.map(s => ({ pan: s.pan, tilt: s.tilt }));   // where a head goes back to if its numbers ever break
     this.persons = [];
     this.show = { ...(venue.show || {}) };                     // mode, scene, speed: change them while it runs
     this.show.mode = this.show.mode || 'follow'; this.show.speed = this.show.speed || 1;
@@ -68,8 +69,11 @@ export class Engine {
 
   /** One step. people: [{ id, x, y, vx?, vy? }]. Returns the state of every head. */
   step(dt, people) {
+    if (!(dt > 0)) return this.state;                              // no time has passed (two frames with the same clock): nothing to do, and no division by zero
+    dt = Math.min(dt, 0.25);
     const { venue, fx } = this, al = venue.allocation, zone = venue.zone;
     this.time += dt; const t = this.time;
+    people = people.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
     releaseColours(new Set(people.map(q => q.id)), t);
     const lead = al.lead || 0;
     const pts = people.map(p => ({ id: p.id, x: p.x + (p.vx || 0) * lead, y: p.y + (p.vy || 0) * lead }));
@@ -130,6 +134,12 @@ export class Engine {
       if (park && s.dimmer < 0.004) s.dimmer = 0;
       const kc = 1 - Math.exp(-dt / 0.25);
       for (let c = 0; c < 3; c++) s.rgb[c] += (colGoal[c] - s.rgb[c]) * kc;
+    });
+
+    // a head whose numbers broke (NaN or infinite) must never stay broken: back to its home pose, dark
+    this.state.forEach((s, i) => {
+      if ([s.pan, s.tilt, s.dimmer, s.vpan || 0, s.vtilt || 0, ...s.dir, ...s.rgb].every(Number.isFinite)) return;
+      const hm = this.home[i]; s.pan = hm.pan; s.tilt = hm.tilt; s.vpan = s.vtilt = 0; s.dir = beamDirection(s.pan, s.tilt, fx); s.dimmer = 0; s.rgb = [1, 0.85, 0.6]; s.mode = 'parked'; s.target = null; s.waking = false;
     });
 
     // summary per person: how many beams, and whether somebody is alone

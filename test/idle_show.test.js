@@ -218,3 +218,19 @@ test('with up to 10 people on the floor the colours are far apart, there are 30 
   assert.equal(new Set(Array.from({ length: PERSON_COLOURS }, (_, i) => personColour(1000 + i).join())).size, PERSON_COLOURS, 'all colours are different');
   assert.equal(PERSON_COLOURS, 30);
 });
+
+test('a step with no time, or a person with a broken position, never breaks the heads for good', () => {
+  const e = new Engine(venue());
+  const people = [{ id: 1, x: -2, y: 0 }, { id: 2, x: 3, y: 1 }];
+  const ok = () => e.state.every(s => [s.pan, s.tilt, s.dimmer, ...s.dir, ...s.rgb].every(Number.isFinite));
+  for (let i = 0; i < 40; i++) e.step(1 / 40, people);
+  e.step(0, people); e.step(0, people); e.step(-1, people);
+  assert.ok(ok(), 'dt = 0 leaves the heads as they were');
+  e.step(1 / 40, [...people, { id: 3, x: NaN, y: 2 }]);
+  assert.ok(ok(), 'a person with a NaN position is ignored');
+  e.state[4].pan = NaN; e.state[7].dimmer = Infinity;                      // even when something did break, the next step repairs it
+  e.step(1 / 40, people);
+  assert.ok(ok(), 'broken heads go back to their home pose');
+  for (let i = 0; i < 120; i++) e.step(1 / 40, people);
+  assert.ok(ok() && e.state.some(s => s.dimmer > 0.5), 'and they light up again');
+});

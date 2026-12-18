@@ -103,7 +103,7 @@ Everything is in `config/venue.json`.
 
 ## What is tested, what is not
 
-Tested (`npm test`, 35 tests, including parking and waking, every show scene within the fixture's range and speed, auto mode, and the simulated camera pipeline, and `tracker/test_fusion.py`): the allocation (lone person, two people sharing, crowds, edge flicker), the pan/tilt maths, speed limits, the DMX channel layout, the Art-Net packets and the server end to end over UDP, calibration, merging cameras and keeping person numbers while people walk.
+Tested (`npm test`, 36 tests, including parking and waking, every show scene within the fixture's range and speed, auto mode, and the simulated camera pipeline, and `tracker/test_fusion.py`): the allocation (lone person, two people sharing, crowds, edge flicker), the pan/tilt maths, speed limits, the DMX channel layout, the Art-Net packets and the server end to end over UDP, calibration, merging cameras and keeping person numbers while people walk.
 
 **Not tested: real cameras, real moving heads and real DMX hardware.** The fixture defaults are assumptions. Expect to spend the first session calibrating pan/tilt zero and the camera marks.
 

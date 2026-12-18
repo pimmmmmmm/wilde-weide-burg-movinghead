@@ -630,7 +630,7 @@ function playTick(dt) {
 }
 function frame(ts) {
   const dt = Math.min(0.05, last ? (ts - last) / 1000 : 0.016); last = ts;
-  if (!stopped) { playTick(dt); stepAll(dt); }
+  if (!stopped && dt > 0) { playTick(dt); stepAll(dt); }
   draw(); panels(dt);
   statT += dt; if (statT > 0.25) { statT = 0; updateStats(); }
   requestAnimationFrame(frame);
