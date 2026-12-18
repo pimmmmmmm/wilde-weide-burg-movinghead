@@ -47,6 +47,20 @@ dt{color:var(--muted)}
 dd{margin:0;font-variant-numeric:tabular-nums;text-align:right}
 .btns{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .btns .b{padding:6px 0;text-align:center}
+.btns .ic{display:none}
+/* scenario buttons on a computer or a wide tablet (not on a phone): big, one strip over both columns of settings */
+.btns.big{grid-column:1/-1;gap:10px;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.btns.big .b{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;height:64px;padding:0 4px;font-size:17px;font-weight:700;line-height:1;border:2px solid var(--ink);border-radius:10px;box-shadow:0 3px 0 var(--ink);touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .07s,box-shadow .07s,background .15s,color .15s}
+.btns.big .b:hover{background:#e9ebed}
+.btns.big .b:active,.btns.big .b.hit{transform:translateY(3px);box-shadow:0 0 0 var(--ink);background:var(--ink);color:#fff}
+.btns.big .ic{display:flex;align-items:center;justify-content:center;gap:3px;height:14px}
+.btns.big .ic u{display:block;width:9px;height:9px;border-radius:50%;background:currentColor}
+.btns.big .ic u.hol{background:none;border:2px dashed currentColor}
+@media (min-height:1000px){.btns.big .b{height:58px;font-size:18px}.btns.big{padding:10px 16px}}
+@media (min-height:1040px){.btns.big .b{height:72px;font-size:20px}.btns.big{padding:12px 16px}.btns.big .ic u{width:11px;height:11px}.btns.big .ic{height:16px}}
+@media (max-height:990px){.btns.big .b{height:46px;font-size:16px;gap:4px}.btns.big{padding:8px 16px}}
+@media (max-height:830px){.btns.big .b{height:38px;font-size:15px;flex-direction:row;gap:7px}.btns.big{padding:6px 16px;gap:8px}.btns.big .ic u{width:7px;height:7px}.btns.big .ic{height:10px}}
+@media (prefers-reduced-motion:reduce){.btns.big .b{transition:none}}
 [hidden]{display:none!important}
 .b{background:#fff;border:1px solid #9aa1a8;border-radius:3px;padding:6px 10px;cursor:pointer}
 .b:hover{background:#f0f1f2}
@@ -69,12 +83,12 @@ footer a{color:inherit}
 .hue i{position:absolute;top:-3px;width:6px;height:20px;margin-left:-3px;background:#fff;border:2px solid var(--ink);border-radius:3px;box-sizing:border-box;left:0}
 .col{min-width:0}
 @media (min-width:861px) and (min-height:520px){
-  .side{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr);align-items:stretch}
+  .side{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto minmax(0,1fr);align-items:stretch}
   .col{display:flex;flex-direction:column;min-height:0}
   .col>.blk{flex:none}
-  .col>.grow{flex:1 1 auto;min-height:150px;display:flex;flex-direction:column}
+  .col>.grow{flex:1 1 auto;min-height:64px;display:flex;flex-direction:column}
   .grow>.in{flex:1;min-height:0;display:flex;flex-direction:column}
-  .grow .scroll{flex:1 1 0;min-height:70px;max-height:none!important;overflow:auto}
+  .grow .scroll{flex:1 1 0;min-height:24px;max-height:none!important;overflow:auto}
   #trk{width:62%;margin:0 auto}
   #dUni{width:52%;margin:6px auto 0}
   .grow>.in>.note{margin-bottom:6px}
@@ -114,8 +128,9 @@ footer a{color:inherit}
   .side .pp .st{width:38px;height:38px}.side .pp output{font-size:32px}.side .pp{padding:8px;margin-top:6px}
   .side details.blk>summary{padding:6px 16px}
   .side details.blk>.in{padding-bottom:7px}
-  .side .sl{margin-bottom:6px}
-  .side .opt{padding:1px 0}
+  .side .sl{margin-bottom:4px}
+  .side .opt{padding:0}
+  .side .pp .st{width:34px;height:34px}.side .pp output{font-size:28px}.side .pp{padding:6px;margin-top:4px}.side .pp .pips{height:18px}
   .side dl>div{padding:2px 0}
 }
 @media (min-width:861px) and (min-height:1000px) and (max-height:1039px){
@@ -237,7 +252,7 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
   <aside class="side">
     <div class="col" id="colL">
     <details class="blk" open><summary><h2>People</h2></summary><div class="in">
-      <div class="btns"><button class="b" id="bNobody" type="button">Nobody</button><button class="b" id="bAlone" type="button">One</button><button class="b" id="bTwo" type="button">Two</button><button class="b" id="bGroup" type="button">Group</button><button class="b" id="bCrowd" type="button">Crowd</button></div>
+      <div class="btns" id="scen"><button class="b" id="bNobody" type="button"><i class="ic"><u class="hol"></u></i><span>Nobody</span></button><button class="b" id="bAlone" type="button"><i class="ic"><u></u></i><span>One</span></button><button class="b" id="bTwo" type="button"><i class="ic"><u></u><u></u></i><span>Two</span></button><button class="b" id="bGroup" type="button"><i class="ic"><u></u><u></u><u></u><u></u></i><span>Group</span></button><button class="b" id="bCrowd" type="button"><i class="ic"><u></u><u></u><u></u><u></u><u></u><u></u><u></u></i><span>Crowd</span></button></div>
       <div class="pp">
         <div class="top">
           <button class="st" id="bMinus" type="button" aria-label="One person fewer">&minus;</button>

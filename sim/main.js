@@ -445,6 +445,13 @@ function scenarioWalk(n, goals) {
   for (const q of queueIn) if (!q.goal && left.length) q.goal = left.shift();      // the ones who still have to walk in get the other spots
 }
 const walkOr = (instant, n, goals) => () => { if (walking) scenarioWalk(n, goals); else instant(); };
+/* on a computer or a wide tablet the five scenario buttons are one big strip over both columns of settings; on a phone they stay in the People block */
+{
+  const strip = $('scen'), home = strip.parentNode, side = document.querySelector('.side');
+  const mq = matchMedia('(min-width:861px) and (min-height:520px), (min-width:600px) and (min-height:560px)');
+  const place = () => { if (mq.matches) { side.prepend(strip); strip.classList.add('big'); } else { home.prepend(strip); strip.classList.remove('big'); } };
+  place(); mq.addEventListener ? mq.addEventListener('change', place) : mq.addListener(place);
+}
 $('bNobody').addEventListener('click', walkOr(scenarios.nobody, 0)); $('bAlone').addEventListener('click', walkOr(scenarios.alone, 1, [[-1, 0.5]])); $('bTwo').addEventListener('click', walkOr(scenarios.two, 2, [[-1.2, 0], [1.2, 0.5]]));
 $('bGroup').addEventListener('click', walkOr(scenarios.group, 6, GROUP)); $('bCrowd').addEventListener('click', walkOr(scenarios.crowd, 16));
 $('rHeads').textContent = engine.heads.length; $('rH').textContent = venue.truss.height.toFixed(1) + ' m'; $('rSpd').textContent = fx.panSpeed + ' and ' + fx.tiltSpeed + ' deg/s';
