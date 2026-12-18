@@ -161,8 +161,9 @@ function textSprite(txt) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false })); s.scale.set(0.6, 0.6, 1); s.userData = { c, txt }; return s;
 }
 function addPerson(x, y, id) {
-  const p = { id: id ?? nextId++, x: x ?? rnd(bounds.x0, bounds.x1), y: y ?? rnd(bounds.y0, bounds.y1), vx: 0, vy: 0, wx: 0, wy: 0, speed: rnd(0.5, 1.3), pause: 0 };
+  const p = { id: id ?? nextId++, x: x ?? rnd(bounds.x0, bounds.x1), y: y ?? rnd(bounds.y0, bounds.y1), vx: 0, vy: 0, wx: 0, wy: 0, speed: rnd(0.5, 1.3), pause: 0, roll: Math.random() };
   p.wx = rnd(bounds.x0, bounds.x1); p.wy = rnd(bounds.y0, bounds.y1);   // everybody sets off straight away
+  if (x === undefined && p.roll < danceShare) p.danceIn = rnd(1, 5);   // somebody who is placed at random may start dancing soon
   nextId = Math.max(nextId, p.id + 1);
   const col = new THREE.Color().setRGB(0.35, 0.37, 0.4);                  // grey until the tracker has given the person a number and a colour
   const mat = new THREE.MeshLambertMaterial({ color: col.clone().multiplyScalar(0.55), emissive: 0x000000 });       // clothes: the colour of the track
@@ -216,13 +217,14 @@ function walk(dt) {
   if (!leaveOn) arrivals.length = 0;
   for (const p of [...people]) {
     if (p === dragging) { p.vx = p.vy = 0; continue; }
+    if (p.danceIn > 0 && (p.danceIn -= dt) <= 0) { p.dancing = true; p.pause = rnd(6, 14); }   // the dance slider went up: start soon, wherever they are
     if (p.pause > 0) { p.pause -= dt; p.vx = p.vy = 0; continue; }
     const dx = p.wx - p.x, dy = p.wy - p.y, d = Math.hypot(dx, dy);
     if (d < 0.2) {
       if (p.leaving) { removePerson(p); arrivals.push(rnd(1.5, 7)); continue; }
       p.speed = rnd(0.5, 1.3); p.dancing = false;
       if (leaveOn && Math.random() < 0.1) { [p.wx, p.wy] = edgePoint(1.6); p.leaving = true; }
-      else { p.wx = rnd(bounds.x0, bounds.x1); p.wy = rnd(bounds.y0, bounds.y1); if (Math.random() < danceShare) { p.dancing = true; p.pause = rnd(5, 14); } else if (Math.random() < 0.3) p.pause = rnd(0.5, 4); }
+      else { p.wx = rnd(bounds.x0, bounds.x1); p.wy = rnd(bounds.y0, bounds.y1); if (p.roll < danceShare) { p.dancing = true; p.pause = rnd(5, 14); } else if (Math.random() < 0.3) p.pause = rnd(0.5, 4); }
       continue;
     }
     p.vx = dx / d * p.speed; p.vy = dy / d * p.speed; p.x += p.vx * dt; p.y += p.vy * dt;
@@ -320,7 +322,13 @@ bDay.addEventListener('click', () => { dayGoal = day < 0.5 ? 1 : 0; });         
 $('iDay').addEventListener('input', () => { dayGoal = null; });
 bind('iDay', 'oDay', v => v === 0 ? 'Night' : v === 1 ? 'Day' : v < 0.5 ? 'Dusk' : 'Morning', setDay);
 setGround('sand');
-bind('iDance', 'oDance', v => v === 0 ? 'off' : Math.round(v * 100) + '%', v => { danceShare = v; });
+function applyDance() {                 // the slider acts at once: that share of the people dances, the rest walks on
+  for (const p of people) {
+    if (p.roll < danceShare) { if (!p.dancing && !(p.danceIn > 0)) p.danceIn = rnd(0.2, 2.5); }
+    else { p.danceIn = 0; if (p.dancing) { p.dancing = false; p.pause = 0; } }
+  }
+}
+bind('iDance', 'oDance', v => v === 0 ? 'off' : Math.round(v * 100) + '%', v => { danceShare = v; applyDance(); });
 bind('iCalm', 'oCalm', v => v === 0 ? 'off (fastest)' : Math.round(v * 100) + '%', v => { venue.motion.calm = v; });
 bind('iSpeed', 'oSpeed', v => v.toFixed(1) + 'x', v => { engine.show.speed = v; });
 const iPeople = $('iPeople');
@@ -585,7 +593,7 @@ function playTick(dt) {
   dayTick(dt);
   if (!playing) return;
   playT += dt; hue = (hue + dt * 360 / 120) % 360; setHueShift(hue); hueDot.style.left = (hue / 360 * 100) + '%';
-  setSlider('iMax', Math.round(1 + 7 * (0.5 - 0.5 * Math.cos(playT * 2 * Math.PI / 22))));                           // 1 .. 8 heads, 22 s round trip
+  setSlider('iMax', Math.round(2 + 6 * (0.5 - 0.5 * Math.cos(playT * 2 * Math.PI / 22))));                           // 2 .. 8 heads, 22 s round trip
 }
 function frame(ts) {
   const dt = Math.min(0.05, last ? (ts - last) / 1000 : 0.016); last = ts;
@@ -594,7 +602,7 @@ function frame(ts) {
   statT += dt; if (statT > 0.25) { statT = 0; updateStats(); }
   requestAnimationFrame(frame);
 }
-resize(); scatter(12); paintPeople(); playSet(true); drawDmx(); drawTracker();
+resize(); scatter(12); paintPeople(); applyDance(); playSet(true); drawDmx(); drawTracker();
 window.__wb = { playSet, playTick, engine, pipe, get people() { return people; }, scenarios, get switches() { return switches; }, get missNow() { return missNow; },
   step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) stepAll(dt); draw(); updateStats(); drawTracker(); drawDmx(); if (hmMode !== 'off') heatmap(); },
   setMap(m) { $('sMap').value = m; $('sMap').dispatchEvent(new Event('change')); }, openAll() { document.querySelectorAll('details').forEach(d => { d.open = true; }); },
