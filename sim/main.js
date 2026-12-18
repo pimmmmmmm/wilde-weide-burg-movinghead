@@ -588,7 +588,7 @@ function frame(ts) {
   statT += dt; if (statT > 0.25) { statT = 0; updateStats(); }
   requestAnimationFrame(frame);
 }
-resize(); scatter(6); paintPeople(); drawDmx(); drawTracker();
+resize(); scatter(12); paintPeople(); playSet(true); drawDmx(); drawTracker();
 window.__wb = { playSet, playTick, engine, pipe, get people() { return people; }, scenarios, get switches() { return switches; }, get missNow() { return missNow; },
   step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) stepAll(dt); draw(); updateStats(); drawTracker(); drawDmx(); if (hmMode !== 'off') heatmap(); },
   setMap(m) { $('sMap').value = m; $('sMap').dispatchEvent(new Event('change')); }, openAll() { document.querySelectorAll('details').forEach(d => { d.open = true; }); },
