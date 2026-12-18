@@ -342,7 +342,7 @@ bind('iCalm', 'oCalm', v => v === 0 ? 'off (fastest)' : Math.round(v * 100) + '%
 bind('iSpeed', 'oSpeed', v => v.toFixed(1) + 'x', v => { engine.show.speed = v; });
 const iPeople = $('iPeople');
 const pipsEl = $('pips'), crowdEl = $('crowd'), PIPS = 30;
-for (let i = 0; i < PIPS; i++) { const e = document.createElement('i'); e.style.setProperty('--c', `hsl(${(i * 12 + 4) % 360},92%,58%)`); pipsEl.appendChild(e); }   // one figure per person, each in its own colour
+for (let i = 0; i < PIPS; i++) { const e = document.createElement('i'); e.style.setProperty('--c', `hsl(${(i * 12 + 4) % 360},92%,58%)`); e.style.setProperty('--i', i); pipsEl.appendChild(e); }   // one figure per person, each in its own colour
 const pips = [...pipsEl.children]; let shownN = -1;
 function paintPeople() {
   const n = +iPeople.value;
@@ -358,18 +358,39 @@ function paintPeople() {
   $('bMinus').disabled = n <= +iPeople.min; $('bPlus').disabled = n >= +iPeople.max;
 }
 function setPeople(n) { iPeople.value = Math.max(+iPeople.min, Math.min(+iPeople.max, n)); iPeople.dispatchEvent(new Event('input')); }
+const ppEl = document.querySelector('.pp');
+function burst(e, colour) {              // a ripple and a few coloured sparks where you press
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const r = ppEl.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const rp = document.createElement('span'); rp.className = 'ripple'; rp.style.setProperty('--x', x + 'px'); rp.style.setProperty('--y', y + 'px'); ppEl.appendChild(rp); setTimeout(() => rp.remove(), 600);
+  for (let k = 0; k < 7; k++) {
+    const sp = document.createElement('span'), a = Math.random() * 6.283, d = 26 + Math.random() * 36; sp.className = 'spark';
+    sp.style.setProperty('--x', x + 'px'); sp.style.setProperty('--y', y + 'px'); sp.style.setProperty('--dx', Math.cos(a) * d + 'px'); sp.style.setProperty('--dy', Math.sin(a) * d + 'px');
+    sp.style.setProperty('--c', `hsl(${Math.floor(Math.random() * 360)},95%,62%)`); ppEl.appendChild(sp); setTimeout(() => sp.remove(), 750);
+  }
+}
+ppEl.addEventListener('pointerdown', e => { if (e.target.closest('.st, .crowd')) burst(e); });
 // press on a figure to set that many people; keep the button down and drag to scrub; arrow keys work too
 function crowdAt(e) { const r = pipsEl.getBoundingClientRect(); return Math.max(1, Math.min(PIPS, Math.ceil((e.clientX - r.left) / r.width * PIPS))); }
 let scrubbing = false;
 crowdEl.addEventListener('pointerdown', e => { if (e.target.id === 'cZero') { setPeople(0); return; } scrubbing = true; crowdEl.setPointerCapture(e.pointerId); setPeople(crowdAt(e)); });
+function fisheye(cx) {                  // the figures near the finger or pointer grow and lift, like a dock
+  const r = pipsEl.getBoundingClientRect(), w = r.width / PIPS;
+  pips.forEach((p, i) => {
+    if (cx === null) { p.style.transform = ''; return; }
+    const d = ((r.left + (i + 0.5) * w) - cx) / w, k = Math.exp(-(d * d) / 5);
+    p.style.transform = k > 0.02 ? `translateY(${(-3 * k).toFixed(1)}px) scale(${(1 + 0.38 * k).toFixed(2)})` : '';
+  });
+}
 crowdEl.addEventListener('pointermove', e => {
-  const r = pipsEl.getBoundingClientRect(), n = (e.clientX >= r.left && e.clientX <= r.right) ? crowdAt(e) : 0;
+  const r = pipsEl.getBoundingClientRect(), inside = e.clientX >= r.left - 6 && e.clientX <= r.right + 6, n = inside ? crowdAt(e) : 0;
   pips.forEach((p, i) => { p.classList.toggle('pre', n > 0 && i < n && !scrubbing); });
+  fisheye(inside || scrubbing ? e.clientX : null);
   if (scrubbing) { if (e.clientX < r.left) setPeople(0); else setPeople(crowdAt(e)); }
 });
-const endScrub = () => { scrubbing = false; };
+const endScrub = () => { scrubbing = false; fisheye(null); };
 crowdEl.addEventListener('pointerup', endScrub); crowdEl.addEventListener('pointercancel', endScrub);
-crowdEl.addEventListener('pointerleave', () => pips.forEach(p => p.classList.remove('pre')));
+crowdEl.addEventListener('pointerleave', () => { if (!scrubbing) { pips.forEach(p => p.classList.remove('pre')); fisheye(null); } });
 crowdEl.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); setPeople(+iPeople.value + d); } else if (e.key === 'Home') setPeople(0); else if (e.key === 'End') setPeople(PIPS); });
 for (const [id, d] of [['bMinus', -1], ['bPlus', 1]]) {                     // press once for one step; hold to keep going
   let t1 = null, t2 = null; const stop = () => { clearTimeout(t1); clearInterval(t2); };
