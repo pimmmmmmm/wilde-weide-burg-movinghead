@@ -245,7 +245,9 @@ function setCamera() {
 }
 const views = { vFront: { yaw: 0, pitch: 0.5, r: 30 }, vTop: { yaw: 0, pitch: 1.5, r: 32 }, vFloor: { yaw: 0.35, pitch: 0.06, r: 13 } };
 for (const k of Object.keys(views)) $(k).addEventListener('click', () => { Object.assign(cam, views[k]); for (const j of Object.keys(views)) $(j).classList.toggle('on', j === k); });
-function resize() { const w = sheet.clientWidth, h = sheet.clientHeight; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { const w = sheet.clientWidth, h = sheet.clientHeight; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); camera.aspect = w / h;
+  // a narrow or tall view: open the field of view so the whole truss stays in the picture and no head falls outside it
+  camera.fov = 2 * Math.atan(Math.tan(21 * Math.PI / 180) * Math.min(2.2, Math.max(1, 1.12 / camera.aspect))) * 180 / Math.PI; camera.updateProjectionMatrix(); }
 window.addEventListener('resize', resize);
 if (window.ResizeObserver) new ResizeObserver(resize).observe(sheet);
 
@@ -606,5 +608,6 @@ resize(); scatter(12); paintPeople(); applyDance(); playSet(true); drawDmx(); dr
 window.__wb = { playSet, playTick, engine, pipe, get people() { return people; }, scenarios, get switches() { return switches; }, get missNow() { return missNow; },
   step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) stepAll(dt); draw(); updateStats(); drawTracker(); drawDmx(); if (hmMode !== 'off') heatmap(); },
   setMap(m) { $('sMap').value = m; $('sMap').dispatchEvent(new Event('change')); }, openAll() { document.querySelectorAll('details').forEach(d => { d.open = true; }); },
-  stop() { stopped = true; }, draw, cam, selectHead };
+  stop() { stopped = true; }, draw, cam, selectHead,
+  headsInView() { camera.updateMatrixWorld(); return engine.heads.filter(h => { const v = W(h.pos[0], h.pos[1], h.pos[2]).project(camera); return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1; }).length; } };
 requestAnimationFrame(frame);
