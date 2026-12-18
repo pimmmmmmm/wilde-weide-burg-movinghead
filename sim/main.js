@@ -233,8 +233,8 @@ function walk(dt) {
     p.vx = dx / d * p.speed; p.vy = dy / d * p.speed; p.x += p.vx * dt; p.y += p.vy * dt;
   }
   for (let i = queueIn.length - 1; i >= 0; i--) {
-    queueIn[i] -= dt;
-    if (queueIn[i] <= 0) { queueIn.splice(i, 1); const [x, y] = edgePoint(0.8); addPerson(x, y); }
+    queueIn[i].t -= dt;
+    if (queueIn[i].t <= 0) { const q = queueIn.splice(i, 1)[0], [x, y] = edgePoint(0.8), p = addPerson(x, y); if (q.goal) { p.wx = q.goal[0]; p.wy = q.goal[1]; } }
   }
   for (let i = arrivals.length - 1; i >= 0; i--) {
     arrivals[i] -= dt;
@@ -415,8 +415,8 @@ iPeople.addEventListener('input', () => {                        // more people:
   if (need > 0) {
     const gone = people.filter(p => p.out);                      // somebody who was on the way out turns round
     for (const p of gone) { if (need <= 0) break; p.out = false; p.leaving = false; p.wx = rnd(bounds.x0, bounds.x1); p.wy = rnd(bounds.y0, bounds.y1); need--; }
-    let t = queueIn.length ? Math.max(...queueIn) : 0;
-    while (need-- > 0) queueIn.push(t += rnd(0.15, 0.45));       // a new person about every third of a second
+    let t = queueIn.length ? Math.max(...queueIn.map(q => q.t)) : 0;
+    while (need-- > 0) queueIn.push({ t: t += rnd(0.15, 0.45), goal: null });       // a new person about every third of a second
   } else if (need < 0) {
     let k = -need;
     while (k > 0 && queueIn.length) { queueIn.pop(); k--; }
@@ -429,8 +429,24 @@ iPeople.addEventListener('input', () => {                        // more people:
 $('kZone').addEventListener('change', () => { if (!$('kZone').checked) rings.forEach(r => { r.visible = false; }); });
 $('kCams').addEventListener('change', () => { camGroup.visible = $('kCams').checked; });
 $('kWalk').addEventListener('change', () => { walking = $('kWalk').checked; });
-$('bNobody').addEventListener('click', scenarios.nobody); $('bAlone').addEventListener('click', scenarios.alone); $('bTwo').addEventListener('click', scenarios.two);
-$('bGroup').addEventListener('click', scenarios.group); $('bCrowd').addEventListener('click', scenarios.crowd);
+/* The scenario buttons use the same walking in and out: the surplus walks off at the nearest edge, new people walk in from the edges
+   and walk to the spots of the scenario (one person, two, a group with a loner), then carry on walking around. */
+const GROUP = [[-7.5, -1], [5, -1], [6.2, 0.4], [4.4, 1.2], [6.6, -1.6], [5.4, 2.2]];
+function scenarioWalk(n, goals) {
+  setPeople(n);
+  if (!goals) return;
+  const left = goals.slice(), free = people.filter(p => !p.out);
+  while (left.length && free.length) {                                 // the person who is nearest to a spot takes it
+    let bi = 0, bg = 0, bd = Infinity;
+    free.forEach((p, i) => left.forEach((g, k) => { const d = Math.hypot(p.x - g[0], p.y - g[1]); if (d < bd) { bd = d; bi = i; bg = k; } }));
+    const p = free.splice(bi, 1)[0], g = left.splice(bg, 1)[0];
+    p.wx = g[0]; p.wy = g[1]; p.pause = 0; p.dancing = false; p.danceIn = 0; p.leaving = false; p.speed = Math.max(p.speed, 0.9);
+  }
+  for (const q of queueIn) if (!q.goal && left.length) q.goal = left.shift();      // the ones who still have to walk in get the other spots
+}
+const walkOr = (instant, n, goals) => () => { if (walking) scenarioWalk(n, goals); else instant(); };
+$('bNobody').addEventListener('click', walkOr(scenarios.nobody, 0)); $('bAlone').addEventListener('click', walkOr(scenarios.alone, 1, [[-1, 0.5]])); $('bTwo').addEventListener('click', walkOr(scenarios.two, 2, [[-1.2, 0], [1.2, 0.5]]));
+$('bGroup').addEventListener('click', walkOr(scenarios.group, 6, GROUP)); $('bCrowd').addEventListener('click', walkOr(scenarios.crowd, 16));
 $('rHeads').textContent = engine.heads.length; $('rH').textContent = venue.truss.height.toFixed(1) + ' m'; $('rSpd').textContent = fx.panSpeed + ' and ' + fx.tiltSpeed + ' deg/s';
 $('sScene').innerHTML = ['playlist', ...SCENES].map(k => `<option value="${k}">${SCENE_NAMES[k]}</option>`).join('');
 $('iCalm').value = venue.motion.calm ?? 0; $('iCalm').dispatchEvent(new Event('input'));
