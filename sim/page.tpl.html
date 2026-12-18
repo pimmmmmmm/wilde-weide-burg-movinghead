@@ -84,7 +84,7 @@ footer a{color:inherit}
   .side details.blk>summary{padding:9px 16px}
   .side details.blk>.in{padding:0 16px 10px}
   .side .sl{margin-bottom:9px}
-  .side .pp{padding:10px;margin-top:9px}.side .pp .st{width:46px;height:46px}.side .pp output{font-size:40px}.side .pp .chips{margin-top:9px}.side .pp .chip{padding:5px 0}
+  .side .pp{padding:10px;margin-top:9px}.side .pp .st{width:46px;height:46px}.side .pp output{font-size:40px}.side .pp .crowd{margin-top:8px}.side .pp .pips{height:26px}.side .pp .crowd .z{width:24px;height:24px}
   .side dl>div{padding:3px 0}
   .col+.col{border-left:1px solid var(--line)}
   .col>.blk:last-child{border-bottom:1px solid var(--line)}
@@ -110,7 +110,8 @@ footer a{color:inherit}
   .key{display:none}
   .play{margin-bottom:4px}.hue{height:10px}.hue i{height:16px;top:-3px}
   .side .blk:has(#iR) .in{padding-bottom:7px}
-  .side .pp .chips{display:none}
+  .side .pp .pips{height:20px}.side .pp .crowd{margin-top:6px}
+  .side .pp .st{width:38px;height:38px}.side .pp output{font-size:32px}.side .pp{padding:8px;margin-top:6px}
   .side details.blk>summary{padding:6px 16px}
   .side details.blk>.in{padding-bottom:7px}
   .side .sl{margin-bottom:6px}
@@ -141,6 +142,23 @@ footer a{color:inherit}
 .pp .num{flex:1;text-align:center}
 .pp output{display:block;font-size:46px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .pp .cap{margin-top:3px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#aab1b8}
+.pp .crowd{display:flex;align-items:center;gap:6px;margin-top:12px;touch-action:none;user-select:none;cursor:pointer;outline-offset:3px}
+.pp .crowd .z{flex:none;width:26px;height:26px;border:1px solid #4d555d;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:400;color:#aab1b8;transition:background .15s,color .15s}
+.pp .crowd .z:hover,.pp .crowd .z.on{background:#fff;color:var(--ink);border-color:#fff}
+.pp .pips{flex:1;display:flex;gap:1px;height:30px;align-items:flex-end}
+.pp .pips i{flex:1;position:relative;height:100%;--c:#fff;color:rgba(255,255,255,.16);transition:color .12s,transform .12s;transform-origin:50% 100%}
+.pp .pips i::before{content:"";position:absolute;left:50%;top:2px;width:68%;max-width:9px;aspect-ratio:1;border-radius:50%;background:currentColor;transform:translateX(-50%)}
+.pp .pips i::after{content:"";position:absolute;left:50%;bottom:2px;width:84%;max-width:11px;height:58%;border-radius:5px 5px 2px 2px;background:currentColor;transform:translateX(-50%)}
+.pp .pips i.on{color:var(--c)}
+.pp .pips i.pre{color:rgba(255,255,255,.55)}
+.pp .pips i.on.pre{color:var(--c);transform:scale(1.12)}
+.pp .pips i.pop{animation:pop .34s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{0%{transform:scale(.4) translateY(6px)}100%{transform:scale(1)}}
+.pp output.bump{animation:bump .28s cubic-bezier(.2,1.8,.4,1)}
+@keyframes bump{0%{transform:scale(1.35);color:var(--flash,#fff)}100%{transform:scale(1)}}
+.pp .st{transition:transform .07s,background .15s,box-shadow .15s}
+.pp .st:hover{box-shadow:0 0 0 3px rgba(255,255,255,.25)}
+@media (prefers-reduced-motion:reduce){.pp .pips i.pop,.pp output.bump{animation:none}}
 .pp .chips{display:flex;gap:6px;margin-top:12px}
 .pp .chip{flex:1;padding:7px 0;border:1px solid #4d555d;border-radius:4px;background:transparent;color:#fff;cursor:pointer;font-variant-numeric:tabular-nums;transition:background .15s}
 .pp .chip:hover{background:#2b3035}
@@ -200,7 +218,7 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
           <div class="num"><output id="oPeople" for="iPeople">12</output><div class="cap">people on the floor</div></div>
           <button class="st" id="bPlus" type="button" aria-label="One person more">+</button>
         </div>
-        <div class="chips" id="chips"><button class="chip" type="button" data-n="0">0</button><button class="chip" type="button" data-n="1">1</button><button class="chip" type="button" data-n="2">2</button><button class="chip" type="button" data-n="6">6</button><button class="chip" type="button" data-n="16">16</button><button class="chip" type="button" data-n="30">30</button></div>
+        <div class="crowd" id="crowd" role="slider" aria-label="Number of people: press or drag across the figures" aria-valuemin="0" aria-valuemax="30" tabindex="0"><b class="z" id="cZero" title="Nobody">0</b><span class="pips" id="pips"></span></div>
       </div>
       <input id="iPeople" type="range" min="0" max="40" step="1" value="12" hidden>
       <div class="sl" style="margin-top:10px"><div class="row"><label for="iDance">Dancing</label><output id="oDance"></output></div><input id="iDance" type="range" min="0" max="1" step="0.05" value="0.6"></div>

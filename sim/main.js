@@ -341,13 +341,36 @@ bind('iDance', 'oDance', v => v === 0 ? 'off' : Math.round(v * 100) + '%', v => 
 bind('iCalm', 'oCalm', v => v === 0 ? 'off (fastest)' : Math.round(v * 100) + '%', v => { venue.motion.calm = v; });
 bind('iSpeed', 'oSpeed', v => v.toFixed(1) + 'x', v => { engine.show.speed = v; });
 const iPeople = $('iPeople');
+const pipsEl = $('pips'), crowdEl = $('crowd'), PIPS = 30;
+for (let i = 0; i < PIPS; i++) { const e = document.createElement('i'); e.style.setProperty('--c', `hsl(${(i * 12 + 4) % 360},92%,58%)`); pipsEl.appendChild(e); }   // one figure per person, each in its own colour
+const pips = [...pipsEl.children]; let shownN = -1;
 function paintPeople() {
-  iPeople.style.setProperty('--p', (iPeople.value / iPeople.max * 100) + '%'); $('oPeople').textContent = iPeople.value;
-  document.querySelectorAll('#chips .chip').forEach(c => c.classList.toggle('on', +c.dataset.n === +iPeople.value));
-  $('bMinus').disabled = +iPeople.value <= +iPeople.min; $('bPlus').disabled = +iPeople.value >= +iPeople.max;
+  const n = +iPeople.value;
+  iPeople.style.setProperty('--p', (n / iPeople.max * 100) + '%');
+  const out = $('oPeople'); out.textContent = n;
+  pips.forEach((e, i) => {
+    const on = i < n; if (on && !e.classList.contains('on') && shownN >= 0) { e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); e.style.animationDelay = Math.min(0.5, Math.max(0, i - shownN) * 0.012) + 's'; }
+    e.classList.toggle('on', on);
+  });
+  $('cZero').classList.toggle('on', n === 0); crowdEl.setAttribute('aria-valuenow', n);
+  if (n !== shownN && shownN >= 0) { out.style.setProperty('--flash', n > 0 ? `hsl(${((n - 1) * 12 + 4) % 360},92%,62%)` : '#fff'); out.classList.remove('bump'); void out.offsetWidth; out.classList.add('bump'); if (navigator.vibrate) { try { navigator.vibrate(6); } catch (e) {} } }
+  shownN = n;
+  $('bMinus').disabled = n <= +iPeople.min; $('bPlus').disabled = n >= +iPeople.max;
 }
 function setPeople(n) { iPeople.value = Math.max(+iPeople.min, Math.min(+iPeople.max, n)); iPeople.dispatchEvent(new Event('input')); }
-document.querySelectorAll('#chips .chip').forEach(c => c.addEventListener('click', () => setPeople(+c.dataset.n)));
+// press on a figure to set that many people; keep the button down and drag to scrub; arrow keys work too
+function crowdAt(e) { const r = pipsEl.getBoundingClientRect(); return Math.max(1, Math.min(PIPS, Math.ceil((e.clientX - r.left) / r.width * PIPS))); }
+let scrubbing = false;
+crowdEl.addEventListener('pointerdown', e => { if (e.target.id === 'cZero') { setPeople(0); return; } scrubbing = true; crowdEl.setPointerCapture(e.pointerId); setPeople(crowdAt(e)); });
+crowdEl.addEventListener('pointermove', e => {
+  const r = pipsEl.getBoundingClientRect(), n = (e.clientX >= r.left && e.clientX <= r.right) ? crowdAt(e) : 0;
+  pips.forEach((p, i) => { p.classList.toggle('pre', n > 0 && i < n && !scrubbing); });
+  if (scrubbing) { if (e.clientX < r.left) setPeople(0); else setPeople(crowdAt(e)); }
+});
+const endScrub = () => { scrubbing = false; };
+crowdEl.addEventListener('pointerup', endScrub); crowdEl.addEventListener('pointercancel', endScrub);
+crowdEl.addEventListener('pointerleave', () => pips.forEach(p => p.classList.remove('pre')));
+crowdEl.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); setPeople(+iPeople.value + d); } else if (e.key === 'Home') setPeople(0); else if (e.key === 'End') setPeople(PIPS); });
 for (const [id, d] of [['bMinus', -1], ['bPlus', 1]]) {                     // press once for one step; hold to keep going
   let t1 = null, t2 = null; const stop = () => { clearTimeout(t1); clearInterval(t2); };
   $(id).addEventListener('pointerdown', e => { e.preventDefault(); setPeople(+iPeople.value + d); t1 = setTimeout(() => { t2 = setInterval(() => setPeople(+iPeople.value + d), 110); }, 380); });
@@ -591,7 +614,8 @@ let last = 0, statT = 0, trkT = 0, dmxT = 0, hmT2 = 0, stopped = /[?&]stop/.test
 function updateStats() {
   const ps = engine.persons, st = engine.state;
   $('sPeople').textContent = people.length;
-  if (document.activeElement !== iPeople && +iPeople.value !== people.length) { iPeople.value = Math.min(+iPeople.max, people.length); paintPeople(); }
+  // the number shown is the number you asked for; it only follows the real count when nobody is on the way in or out (scenario buttons, double-click, right-click)
+  if (document.activeElement !== iPeople && +iPeople.value !== people.length && !queueIn.length && !arrivals.length && !people.some(p => p.out || p.leaving)) { iPeople.value = Math.min(+iPeople.max, people.length); paintPeople(); }
   $('sLit').textContent = st.filter(s => s.target !== null).length + ' of ' + st.length;
   $('sLocked').textContent = st.filter(s => s.mode === 'locked' || s.mode === 'nearest').length;
   $('sShared').textContent = st.filter(s => s.mode === 'spread').length;
