@@ -61,7 +61,7 @@ const glowTex = (() => { const c = document.createElement('canvas'); c.width = c
   g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.55)'); g.addColorStop(0.6, 'rgba(255,255,255,0.14)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
 const DOWN = new THREE.Vector3(0, -1, 0);
-let haze = 0.55;
+let haze = 0.5;                         // fixed: no control in the page
 const rigs = engine.heads.map(h => {
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.42, 14), new THREE.MeshLambertMaterial({ color: 0x20242b }));
   const lens = new THREE.Mesh(new THREE.CircleGeometry(0.11, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
@@ -242,7 +242,7 @@ let reachDirty = true;
 bind('iR', 'oR', v => v.toFixed(1) + ' m', v => { venue.zone.radius = v; reachDirty = true; });
 bind('iMax', 'oMax', v => v >= 30 ? 'no limit' : String(v), v => { venue.allocation.maxPerPerson = v >= 30 ? null : v; });
 bind('iSp', 'oSp', v => v.toFixed(2) + ' m', v => { venue.allocation.convergeSpread = v; });
-bind('iHaze', 'oHaze', v => Math.round(v * 100) + '%', v => { haze = v; scene.fog.far = 80 - 40 * v; });
+scene.fog.far = 80 - 40 * haze;
 bind('iCalm', 'oCalm', v => v === 0 ? 'off (fastest)' : Math.round(v * 100) + '%', v => { venue.motion.calm = v; });
 bind('iSpeed', 'oSpeed', v => v.toFixed(1) + 'x', v => { engine.show.speed = v; });
 const iPeople = $('iPeople');
@@ -268,7 +268,6 @@ iPeople.addEventListener('input', () => {                        // more people:
 $('kZone').addEventListener('change', () => { if (!$('kZone').checked) rings.forEach(r => { r.visible = false; }); });
 $('kCams').addEventListener('change', () => { camGroup.visible = $('kCams').checked; });
 $('kWalk').addEventListener('change', () => { walking = $('kWalk').checked; });
-$('bAdd').addEventListener('click', () => addPerson());
 $('bNobody').addEventListener('click', scenarios.nobody); $('bAlone').addEventListener('click', scenarios.alone); $('bTwo').addEventListener('click', scenarios.two);
 $('bGroup').addEventListener('click', scenarios.group); $('bCrowd').addEventListener('click', scenarios.crowd);
 $('rHeads').textContent = engine.heads.length; $('rH').textContent = venue.truss.height.toFixed(1) + ' m'; $('rSpd').textContent = fx.panSpeed + ' and ' + fx.tiltSpeed + ' deg/s';
@@ -342,9 +341,9 @@ function heatmap() {
   }
   ctx.putImageData(img, 0, 0); hmTex.needsUpdate = true;
   const pc = n => Math.round(n / vals.length * 100) + '%';
-  if (hmMode === 'reach') { $('hmLo').textContent = '0 (dark red: no head reaches)'; $('hmHi').textContent = hmMax + ' heads'; $('hmInfo').textContent = `${pc(zero)} of the floor is out of reach of every head, ${pc(two)} is reached by two or more. Change the radius to see it move.`; }
-  else if (hmMode === 'cams') { $('hmLo').textContent = '0 (dark red: no camera)'; $('hmHi').textContent = hmMax + ' cameras'; $('hmInfo').textContent = `${pc(zero)} of the floor is out of sight of every camera, ${pc(two)} is seen by two or more, which is what the merge needs to get a good position.`; }
-  else { $('hmLo').textContent = '0'; $('hmHi').textContent = hmMax + ' beams'; $('hmInfo').textContent = 'Light on the floor right now, from all the beams together.'; }
+  if (hmMode === 'reach') { $('hmLo').textContent = '0'; $('hmHi').textContent = hmMax; $('hmInfo').textContent = `${pc(zero)} out of reach`; }
+  else if (hmMode === 'cams') { $('hmLo').textContent = '0'; $('hmHi').textContent = hmMax; $('hmInfo').textContent = `${pc(zero)} not seen, ${pc(two)} seen twice or more`; }
+  else { $('hmLo').textContent = '0'; $('hmHi').textContent = hmMax; $('hmInfo').textContent = ''; }
   const lg = $('hmLegend').getContext('2d'), w = $('hmLegend').width;
   for (let x = 0; x < w; x++) { const c = cmap(x / (w - 1)); lg.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; lg.fillRect(x, 0, 1, 14); }
 }
@@ -382,7 +381,7 @@ function drawTracker() {
 /* ---------- the DMX panel ---------- */
 const chName = (() => { const m = {}; for (const [k, v] of Object.entries(fx.channels)) m[v] = k; return m; })();
 const CHLABEL = { pan: 'Pan', panFine: 'Pan fine', tilt: 'Tilt', tiltFine: 'Tilt fine', dimmer: 'Dimmer', red: 'Red', green: 'Green', blue: 'Blue' };
-$('dInfo').textContent = `${new Set(engine.heads.map(h => h.universe)).size} universe, ${engine.heads.length * fx.channelCount} of 512 channels. Art-Net to ${venue.artnet.host}:${venue.artnet.port} at ${venue.artnet.fps} frames per second.`;
+$('dInfo').textContent = `${new Set(engine.heads.map(h => h.universe)).size} universe \u00b7 ${engine.heads.length * fx.channelCount} channels \u00b7 Art-Net \u00b7 ${venue.artnet.fps} fps`;
 function selectHead(i) { selHead = i; const d = $('dBody').parentElement.closest('details'); drawDmx(true); }
 $('dBody').addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) selectHead(+tr.dataset.i); });
 const uni = $('dUni'), uctx = uni.getContext('2d');
@@ -401,8 +400,8 @@ function drawDmx() {
       const v = u[h.offset + c - 1], nm = chName[c] ? CHLABEL[chName[c]] || chName[c] : (fx.fixed && fx.fixed[c] !== undefined ? 'fixed' : 'unused');
       out.push(`<span>${h.address + c - 1}</span><span>${nm}<div class="bar2"><i style="width:${v / 255 * 100}%"></i></div></span><span>${v}</span>`);
     }
-    $('dSel').innerHTML = `<p class="note">Head ${h.id}, universe ${h.universe}, address ${h.address}: the 16 channels that go out now.</p><div class="ch">${out.join('')}</div>`;
-  } else $('dSel').innerHTML = '<p class="note">Click a row, a cell or a head in the 3D view to see its channels.</p>';
+    $('dSel').innerHTML = `<p class="note">Head ${h.id} &middot; address ${h.address}</p><div class="ch">${out.join('')}</div>`;
+  } else $('dSel').innerHTML = '<p class="note">Pick a head to see its channels.</p>';
   const cw = uni.width / 32, ch = uni.height / 16;
   uctx.fillStyle = '#0b1018'; uctx.fillRect(0, 0, uni.width, uni.height);
   for (let k = 0; k < 512; k++) { const v = u[k]; uctx.fillStyle = `rgb(${v},${v},${v})`; uctx.fillRect((k % 32) * cw + 1, Math.floor(k / 32) * ch + 1, cw - 2, ch - 2); }
@@ -458,17 +457,10 @@ function updateStats() {
   $('sLocked').textContent = st.filter(s => s.mode === 'locked' || s.mode === 'nearest').length;
   $('sShared').textContent = st.filter(s => s.mode === 'spread').length;
   $('sParked').textContent = st.filter(s => s.mode === 'parked').length;
-  $('sNow').textContent = engine.showing ? SCENE_NAMES[engine.scene] : (engine.show.mode === 'auto' ? 'People (show when empty)' : engine.show.mode === 'show' ? '-' : 'People');
+  $('sNow').textContent = engine.showing ? SCENE_NAMES[engine.scene] : (engine.show.mode === 'auto' ? 'People' : engine.show.mode === 'show' ? '-' : 'People');
   $('tErr').textContent = errAvg === null ? '-' : errAvg.toFixed(2) + ' m';
   $('tMiss').textContent = useTracker ? `${missNow} of ${people.length}` : 'tracker is off';
   $('tSw').textContent = useTracker ? String(switches) : '-';
-  const list = $('pList'); list.innerHTML = '';
-  for (const p of [...ps].sort((a, b) => b.beams - a.beams).slice(0, 40)) {
-    const li = document.createElement('li'), c = p.colour.map(v => Math.round(v * 255)).join(',');
-    const what = p.locked > 0 ? 'alone in reach of ' + p.locked : (p.beams ? 'shared' : 'not lit now');
-    li.innerHTML = `<i style="background:rgb(${c})"></i><span class="n">${useTracker ? 'Track' : 'Person'} ${p.id}</span><span class="m">${p.beams} ${p.beams === 1 ? 'beam' : 'beams'}, ${what}</span>`;
-    list.appendChild(li);
-  }
 }
 function panels(dt) {
   trkT += dt; if (trkT > 0.1) { trkT = 0; drawTracker(); }

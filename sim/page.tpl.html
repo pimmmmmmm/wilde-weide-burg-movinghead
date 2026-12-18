@@ -44,7 +44,9 @@ dl>div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-
 dl>div:last-child{border-bottom:0}
 dt{color:var(--muted)}
 dd{margin:0;font-variant-numeric:tabular-nums;text-align:right}
-.btns{display:flex;gap:6px;flex-wrap:wrap}
+.btns{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.btns .b{padding:6px 0;text-align:center}
+[hidden]{display:none!important}
 .b{background:#fff;border:1px solid #9aa1a8;border-radius:3px;padding:6px 10px;cursor:pointer}
 .b:hover{background:#f0f1f2}
 .views .b{padding:3px 9px;font-size:12px}
@@ -111,47 +113,45 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
 </style>
 </head>
 <body>
-<header class="bar"><h1>Wildeburg moving heads</h1><span>30 heads on a truss follow the people below</span></header>
+<header class="bar"><h1>Wildeburg moving heads</h1><span>30 heads</span></header>
 <div class="wrap">
   <section class="viewport" id="sheet">
     <canvas id="gl" aria-label="A truss with 30 moving heads above a floor. People walk on the floor and the heads aim their beams at them. Drag a person to move them, drag the background to turn the view, scroll to zoom."></canvas>
-    <div class="hint" id="hint">Drag a person to move them. Double-click the floor to add one, right-click a person to remove them. Click a head to see its DMX. Drag the background to turn the view.</div>
+    <div class="hint" id="hint">Drag a person &middot; double-click the floor to add &middot; right-click to remove &middot; click a head for its DMX</div>
     <div class="views"><button class="b on" id="vFront" type="button">Front</button><button class="b" id="vTop" type="button">From above</button><button class="b" id="vFloor" type="button">From the floor</button></div>
   </section>
   <aside class="side">
     <details class="blk" open><summary><h2>Lights</h2></summary><div class="in">
       <div class="two">
-        <div><label for="sMode">What the heads do</label><select id="sMode"><option value="follow">Follow the people</option><option value="show">Show</option><option value="auto">Auto: show when the floor is empty</option></select></div>
-        <div><label for="sScene">Show</label><select id="sScene"></select></div>
+        <div><label for="sMode">Mode</label><select id="sMode"><option value="follow">Follow people</option><option value="show">Show</option><option value="auto">Auto</option></select></div>
+        <div><label for="sScene">Scene</label><select id="sScene"></select></div>
       </div>
-      <div class="sl"><div class="row"><label for="iCalm">Calm movement</label><output id="oCalm"></output></div><input id="iCalm" type="range" min="0" max="1" step="0.05" value="0.7"></div>
+      <div class="sl"><div class="row"><label for="iCalm">Calm</label><output id="oCalm"></output></div><input id="iCalm" type="range" min="0" max="1" step="0.05" value="0.7"></div>
       <div class="sl"><div class="row"><label for="iSpeed">Show speed</label><output id="oSpeed"></output></div><input id="iSpeed" type="range" min="0.5" max="2" step="0.1" value="1"></div>
-      <div class="two"><div><label for="sIdle">A head with nobody in its radius</label><select id="sIdle"><option value="park">Light off, tilted up</option><option value="dim">Dim, sweeping under the head</option></select></div><div><label>Playing</label><div id="sNow" style="padding:5px 0">-</div></div></div>
-      <p class="rule"><b>One person</b> in the radius of a head: the head locks on them, so a person who is alone gets several beams, at most 4 (you can change that under Radius). The other heads in reach go dark. <b>Several people</b>: the heads divide themselves over them. <b>Nobody</b>: the head goes dark and tilts up.</p>
+      <div class="two"><div><label for="sIdle">Nobody in reach</label><select id="sIdle"><option value="park">Off, tilted up</option><option value="dim">Dim sweep</option></select></div><div><label>Playing</label><div id="sNow" style="padding:5px 0">-</div></div></div>
     </div></details>
     <details class="blk" open><summary><h2>Now</h2></summary><div class="in">
       <dl>
         <div><dt>People</dt><dd id="sPeople">-</dd></div>
-        <div><dt>Heads on someone</dt><dd id="sLit">-</dd></div>
-        <div><dt>Heads locked on a lone person</dt><dd id="sLocked">-</dd></div>
-        <div><dt>Heads sharing their attention</dt><dd id="sShared">-</dd></div>
-        <div><dt>Heads parked (off)</dt><dd id="sParked">-</dd></div>
+        <div><dt>Heads lit</dt><dd id="sLit">-</dd></div>
+        <div><dt>Locked on one person</dt><dd id="sLocked">-</dd></div>
+        <div><dt>Sharing</dt><dd id="sShared">-</dd></div>
+        <div><dt>Parked</dt><dd id="sParked">-</dd></div>
       </dl>
     </div></details>
     <details class="blk" open><summary><h2>Look</h2></summary><div class="in">
-      <div class="sl"><div class="row"><label for="iHaze">Haze</label><output id="oHaze"></output></div><input id="iHaze" type="range" min="0" max="1" step="0.05" value="0.55"></div>
-      <div class="two" style="margin-bottom:6px"><div><label for="sMap">Heatmap on the floor</label><select id="sMap"><option value="off">Off</option><option value="reach">How many heads reach a spot</option><option value="light">Light on the floor now</option><option value="cams">How many cameras see a spot</option></select></div><div></div></div>
+      <div class="two" style="margin-bottom:6px"><div><label for="sMap">Heatmap</label><select id="sMap"><option value="off">Off</option><option value="reach">Heads in reach</option><option value="light">Light now</option><option value="cams">Cameras</option></select></div><div></div></div>
       <div id="hmBox" hidden><canvas class="map" id="hmLegend" width="300" height="14" style="height:14px"></canvas><div class="legend"><span id="hmLo"></span><span id="hmHi"></span></div><p class="note" id="hmInfo"></p></div>
-      <label class="opt"><input type="checkbox" id="kZone">Show the radius of every head</label>
-      <label class="opt"><input type="checkbox" id="kCams" checked>Show the cameras and what they see</label>
+      <label class="opt"><input type="checkbox" id="kZone">Radius of each head</label>
+      <label class="opt"><input type="checkbox" id="kCams" checked>Cameras</label>
     </div></details>
-    <details class="blk" open><summary><h2>Radius and most beams per person</h2></summary><div class="in">
+    <details class="blk" open><summary><h2>Reach</h2></summary><div class="in">
       <div class="sl"><div class="row"><label for="iR">Radius</label><output id="oR"></output></div><input id="iR" type="range" min="2" max="12" step="0.5" value="6"></div>
-      <div class="sl"><div class="row"><label for="iMax">Most heads on one person</label><output id="oMax"></output></div><input id="iMax" type="range" min="1" max="30" step="1" value="4"></div>
-      <div class="sl"><div class="row"><label for="iSp">Beams on one person spread over</label><output id="oSp"></output></div><input id="iSp" type="range" min="0" max="1.5" step="0.05" value="0.35"></div>
+      <div class="sl"><div class="row"><label for="iMax">Most heads per person</label><output id="oMax"></output></div><input id="iMax" type="range" min="1" max="30" step="1" value="4"></div>
+      <div class="sl"><div class="row"><label for="iSp">Beam spread</label><output id="oSp"></output></div><input id="iSp" type="range" min="0" max="1.5" step="0.05" value="0.35"></div>
     </div></details>
     <details class="blk" open><summary><h2>People</h2></summary><div class="in">
-      <div class="btns"><button class="b" id="bAdd" type="button">Add</button><button class="b" id="bNobody" type="button">Nobody</button><button class="b" id="bAlone" type="button">One person</button><button class="b" id="bTwo" type="button">Two people</button><button class="b" id="bGroup" type="button">Group and one alone</button><button class="b" id="bCrowd" type="button">Crowd</button></div>
+      <div class="btns"><button class="b" id="bNobody" type="button">Nobody</button><button class="b" id="bAlone" type="button">One</button><button class="b" id="bTwo" type="button">Two</button><button class="b" id="bGroup" type="button">Group</button><button class="b" id="bCrowd" type="button">Crowd</button></div>
       <div class="pp">
         <div class="top">
           <button class="st" id="bMinus" type="button" aria-label="One person fewer">&minus;</button>
@@ -160,36 +160,32 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
         </div>
         <div class="chips" id="chips"><button class="chip" type="button" data-n="0">0</button><button class="chip" type="button" data-n="1">1</button><button class="chip" type="button" data-n="2">2</button><button class="chip" type="button" data-n="6">6</button><button class="chip" type="button" data-n="16">16</button><button class="chip" type="button" data-n="30">30</button></div>
       </div>
-      <div class="sl" style="margin-top:10px"><div class="row"><label for="iPeople">Or drag</label></div><input id="iPeople" type="range" min="0" max="40" step="1" value="16"></div>
-      <label class="opt" style="margin-top:8px"><input type="checkbox" id="kWalk" checked>People walk around</label>
-      <label class="opt"><input type="checkbox" id="kLeave" checked>Some walk out, others walk in</label>
-      <ul class="plist" id="pList" style="margin-top:8px"></ul>
+      <input id="iPeople" type="range" min="0" max="40" step="1" value="16" hidden>
+      <label class="opt" style="margin-top:8px"><input type="checkbox" id="kWalk" checked>Walk around</label>
+      <label class="opt"><input type="checkbox" id="kLeave" checked>Walk in and out</label>
     </div></details>
     <details class="blk" open><summary><h2>Cameras and tracker</h2></summary><div class="in">
       <canvas class="map" id="trk" width="600" height="400"></canvas>
-      <div class="key"><span><i style="background:#fff"></i>real person</span><span><i style="background:#e6a23c"></i>what a camera sees</span><span><i style="background:#7bc67b"></i>tracked person (number)</span></div>
-      <label class="opt" style="margin-top:8px"><input type="checkbox" id="kTrack" checked>The lights follow what the cameras see</label>
+      <div class="key"><span><i style="background:#fff"></i>real</span><span><i style="background:#e6a23c"></i>camera</span><span><i style="background:#7bc67b"></i>tracked</span></div>
+      <label class="opt" style="margin-top:8px"><input type="checkbox" id="kTrack" checked>Lights follow the cameras</label>
       <dl style="margin-top:6px">
-        <div><dt>Average error of the track</dt><dd id="tErr">-</dd></div>
-        <div><dt>People without a track now</dt><dd id="tMiss">-</dd></div>
-        <div><dt>Number changes since the start</dt><dd id="tSw">-</dd></div>
+        <div><dt>Track error</dt><dd id="tErr">-</dd></div>
+        <div><dt>Without a track</dt><dd id="tMiss">-</dd></div>
+        <div><dt>Number swaps</dt><dd id="tSw">-</dd></div>
       </dl>
-      <p class="note">An imaginary camera model: noise that grows with distance, now and then a miss, people hiding behind each other, and 0.12 s of delay. Walk two people past each other to see the numbers swap. The colour of a person is the colour of their track.</p>
     </div></details>
     <section class="blk fixed"><div class="hd"><h2>DMX</h2></div><div class="in">
       <p class="note" style="margin-top:0" id="dInfo"></p>
       <div class="scroll"><table class="dmx"><thead><tr><th>Head</th><th>Addr</th><th>Mode</th><th>Pan</th><th>Tilt</th><th>Dim</th><th></th></tr></thead><tbody id="dBody"></tbody></table></div>
       <div id="dSel"></div>
-      <p class="note">The whole universe, one cell per channel (0 black, 255 white). Click a cell to pick that head.</p>
       <canvas class="map" id="dUni" width="512" height="256"></canvas>
     </div></section>
     <details class="blk"><summary><h2>Rig</h2></summary><div class="in">
       <dl>
         <div><dt>Heads</dt><dd id="rHeads">-</dd></div>
         <div><dt>Truss height</dt><dd id="rH">-</dd></div>
-        <div><dt>Pan and tilt speed</dt><dd id="rSpd">-</dd></div>
+        <div><dt>Pan / tilt speed</dt><dd id="rSpd">-</dd></div>
       </dl>
-      <p class="note">The beams use the same pan and tilt as the DMX output, including the speed of the fixture.</p>
     </div></details>
   </aside>
 </div>

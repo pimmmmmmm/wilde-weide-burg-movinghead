@@ -13,7 +13,7 @@
 Open `index.html` (or the GitHub Pages link of this repo) to try it without any hardware:
 - add people, drag them around, let a crowd walk, change the radius;
 - **cameras and tracker:** the four cameras and what they see are drawn in the room, and a map shows what the tracker makes of the people (misses, noise, delay, track numbers that swap). The lights follow the tracked people by default, so you see the real pipeline and not the perfect truth; untick the box to compare;
-- **haze** slider for the look of the beams, and a **heatmap** on the floor: how many heads reach a spot, the light on the floor right now, or how many cameras see a spot (good for placing truss and cameras);
+- a fixed haze (50%) for the look of the beams, and a **heatmap** on the floor: how many heads reach a spot, the light on the floor right now, or how many cameras see a spot (good for placing truss and cameras);
 - a live **DMX panel**: pan, tilt and dimmer per head, the 16 channels that go out for the head you click, and the whole universe at a glance;
 - **show mode** with the scenes above.
 
