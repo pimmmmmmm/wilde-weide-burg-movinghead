@@ -299,7 +299,7 @@ bind('iSp', 'oSp', v => v.toFixed(2) + ' m', v => { venue.allocation.convergeSpr
 scene.fog.far = 80 - 40 * haze;
 const NIGHT_SKY = new THREE.Color(0x05070d), DAY_SKY = new THREE.Color(0xa9c9e8), tint = new THREE.Color();
 function setDay(d) {                    // lighting, sky, floor and truss for the time of day
-  day = d; tint.copy(NIGHT_SKY).lerp(DAY_SKY, d);
+  day = d; if (typeof dayLabel === 'function') dayLabel(); tint.copy(NIGHT_SKY).lerp(DAY_SKY, d);
   renderer.setClearColor(tint, 1); scene.fog.color.copy(tint); scene.fog.far = (80 - 40 * haze) + 70 * d; sheet.style.background = '#' + tint.getHexString();
   ambient.intensity = 0.9 + 0.9 * d; sun.intensity = 0.35 + 1.25 * d;
   if (ground === 'dark') floorMesh.material.color.copy(new THREE.Color(0x0b1018).lerp(new THREE.Color(0x8a949c), d));
@@ -308,6 +308,10 @@ function setDay(d) {                    // lighting, sky, floor and truss for th
   trussMat.color.copy(new THREE.Color(0x6d7a8f).lerp(new THREE.Color(0x2e3846), d)); edgeMat.color.copy(new THREE.Color(0x3a4d6b).lerp(new THREE.Color(0x1d2a3c), d));
 }
 $('sGround').addEventListener('change', e => setGround(e.target.value));
+const bDay = $('bDay'); let dayGoal = null;
+function dayLabel() { const n = day < 0.5; bDay.innerHTML = n ? '&#9790; Night' : '&#9728; Day'; bDay.setAttribute('aria-pressed', !n); }
+bDay.addEventListener('click', () => { dayGoal = day < 0.5 ? 1 : 0; });          // glides to day or to night in about 2 s
+$('iDay').addEventListener('input', () => { dayGoal = null; });
 bind('iDay', 'oDay', v => v === 0 ? 'Night' : v === 1 ? 'Day' : v < 0.5 ? 'Dusk' : 'Morning', setDay);
 setGround('sand');
 bind('iDance', 'oDance', v => v === 0 ? 'off' : Math.round(v * 100) + '%', v => { danceShare = v; });
@@ -556,7 +560,7 @@ function panels(dt) {
   hmT2 += dt; if (hmMode !== 'off' && (reachDirty || (hmMode === 'light' && hmT2 > 0.2))) { hmT2 = 0; reachDirty = false; heatmap(); }
 }
 
-/* Play: the reach radius, the most heads per person and the colours all move by themselves, so you see how the rig reacts. */
+/* Play: the most heads per person and the colours move by themselves, so you see how the rig reacts. */
 let playing = false, playT = 0, hue = 0;
 const bPlay = $('bPlay'), hueDot = $('hueDot');
 function setSlider(id, v) { const el = $(id); el.value = v; el.dispatchEvent(new Event('input')); }
@@ -564,14 +568,17 @@ function playSet(on) {
   playing = on; bPlay.classList.toggle('on', on); bPlay.setAttribute('aria-pressed', on); $('pIcon').innerHTML = on ? '&#10074;&#10074;' : '&#9654;'; $('pTxt').textContent = on ? 'Pause' : 'Play';
 }
 bPlay.addEventListener('click', () => playSet(!playing));
-for (const id of ['iR', 'iMax', 'bMinus', 'bPlus']) $(id).addEventListener('pointerdown', () => { if (playing) playSet(false); });
-document.querySelectorAll('#chips .chip').forEach(c => c.addEventListener('pointerdown', () => { if (playing) playSet(false); }));
+$('iMax').addEventListener('pointerdown', () => { if (playing) playSet(false); });
+function dayTick(dt) {
+  if (dayGoal === null) return;
+  const v = +$('iDay').value, d = dayGoal - v, step = dt * 0.5;
+  const nv = Math.abs(d) <= step ? dayGoal : v + Math.sign(d) * step; const g = dayGoal;
+  setSlider('iDay', nv); dayGoal = Math.abs(d) <= step ? null : g;
+}
 function playTick(dt) {
+  dayTick(dt);
   if (!playing) return;
   playT += dt; hue = (hue + dt * 360 / 120) % 360; setHueShift(hue); hueDot.style.left = (hue / 360 * 100) + '%';
-  setSlider('iR', Math.round((6.5 + 3.5 * Math.sin(playT * 2 * Math.PI / 16 - Math.PI / 2)) * 2) / 2);              // 3 m .. 10 m, 16 s round trip
-  const n = Math.max(0, Math.min(16, Math.round(8 + 8 * (0.6 * Math.sin(playT * 2 * Math.PI / 38 - 0.3) + 0.4 * Math.sin(playT * 2 * Math.PI / 23 - 0.18)))));   // 0 .. 16 people, slow and a bit irregular, starts near 6
-  if (n !== +iPeople.value) setPeople(n);
   setSlider('iMax', Math.round(1 + 7 * (0.5 - 0.5 * Math.cos(playT * 2 * Math.PI / 22))));                           // 1 .. 8 heads, 22 s round trip
 }
 function frame(ts) {

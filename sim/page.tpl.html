@@ -15,6 +15,7 @@ h1,h2{margin:0;font-weight:700}
 .bar{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
 .bar h1{font-size:14px}
 .bar span{color:var(--muted)}
+.bar #bDay{margin-left:auto;align-self:center;padding:4px 12px;min-width:84px}
 .wrap{display:grid;grid-template-columns:minmax(0,1fr) 340px}
 .viewport{position:relative;background:#05070d;height:min(74vh,720px);min-height:360px;overflow:hidden}
 #gl{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
@@ -182,7 +183,7 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
 </style>
 </head>
 <body>
-<header class="bar"><h1>Wildeburg moving heads</h1><span>30 heads</span></header>
+<header class="bar"><h1>Wildeburg moving heads</h1><span>30 heads</span><button class="b" id="bDay" type="button" aria-pressed="false" title="Switch between night and day">&#9790; Night</button></header>
 <div class="wrap">
   <section class="viewport" id="sheet">
     <canvas id="gl" aria-label="A truss with 30 moving heads above a floor. People walk on the floor and the heads aim their beams at them. Drag a person to move them, drag the background to turn the view, scroll to zoom."></canvas>
@@ -216,7 +217,7 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
       <div class="two"><div><label for="sIdle">Nobody in reach</label><select id="sIdle"><option value="park">Off, tilted up</option><option value="dim">Dim sweep</option></select></div><div><label>Playing</label><div id="sNow" style="padding:5px 0">-</div></div></div>
     </div></details>
     <details class="blk" open><summary><h2>Look</h2></summary><div class="in">
-      <div class="sl"><div class="row"><label for="iDay">Time of day</label><output id="oDay"></output></div><input id="iDay" type="range" min="0" max="1" step="0.05" value="0"></div>
+      <div class="sl"><div class="row"><label for="iDay">Time of day</label><output id="oDay"></output></div><input id="iDay" type="range" min="0" max="1" step="0.01" value="0"></div>
       <div class="two" style="margin-bottom:6px"><div><label for="sMap">Heatmap</label><select id="sMap"><option value="off">Off</option><option value="reach">Heads in reach</option><option value="light">Light now</option><option value="cams">Cameras</option></select></div><div><label for="sGround">Ground</label><select id="sGround"><option value="sand">Sand</option><option value="grass">Grass</option><option value="dark">Dark</option></select></div></div>
       <div id="hmBox" hidden><canvas class="map" id="hmLegend" width="300" height="14" style="height:14px"></canvas><div class="legend"><span id="hmLo"></span><span id="hmHi"></span></div><p class="note" id="hmInfo"></p></div>
       <label class="opt"><input type="checkbox" id="kZone">Radius of each head</label>
