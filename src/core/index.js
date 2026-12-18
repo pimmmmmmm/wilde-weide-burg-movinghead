@@ -1,4 +1,4 @@
-export { Engine, personColour } from './engine.js';
+export { Engine, personColour, PERSON_COLOURS } from './engine.js';
 export { Allocator } from './allocator.js';
 export { buildHeads, renderUniverses, writeHead } from './fixture.js';
 export { aimAngles, beamDirection, floorHit, clamp } from './geometry.js';

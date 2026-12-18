@@ -116,7 +116,7 @@ function addPerson(x, y, id) {
   const p = { id: id ?? nextId++, x: x ?? rnd(bounds.x0, bounds.x1), y: y ?? rnd(bounds.y0, bounds.y1), vx: 0, vy: 0, wx: 0, wy: 0, speed: rnd(0.5, 1.3), pause: 0 };
   p.wx = rnd(bounds.x0, bounds.x1); p.wy = rnd(bounds.y0, bounds.y1);   // everybody sets off straight away
   nextId = Math.max(nextId, p.id + 1);
-  const col = new THREE.Color().setRGB(...personColour(p.id));
+  const col = new THREE.Color().setRGB(0.35, 0.37, 0.4);                  // grey until the tracker has given the person a number and a colour
   const mat = new THREE.MeshLambertMaterial({ color: col.clone().multiplyScalar(0.55), emissive: 0x000000 });       // clothes: the colour of the track
   const SKIN = [0xf1c9a5, 0xe0ac86, 0xc68642, 0x8d5524, 0xffdbb4, 0xa86f48], HAIR = [0x1c1410, 0x3b2314, 0x6a4a2a, 0xb8894a, 0x8a8f94, 0x2a2a2e];
   const h = (p.id * 2654435761) >>> 0, pick = (arr, k) => arr[(h >>> k) % arr.length];
@@ -137,7 +137,7 @@ function addPerson(x, y, id) {
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02;
   const label = textSprite(p.id); label.position.y = 2.1;
   const g = new THREE.Group(); g.add(shadow, body, hit, ring, label); scene.add(g);
-  personMeshes.set(p.id, { g, body, hit, mat, ring, col, label, tid: p.id, legs: [legL, legR], arms: [armL, armR], phase: Math.random() * 6, face: Math.random() * 6.28 });
+  personMeshes.set(p.id, { g, body, hit, mat, ring, col, label, tid: undefined, legs: [legL, legR], arms: [armL, armR], phase: Math.random() * 6, face: Math.random() * 6.28 });
   people.push(p); return p;
 }
 function removePerson(p) {

@@ -17,7 +17,27 @@ function glide(cur, want, v, vmax, amax, dt) {
   return [cur + v * dt, v];
 }
 
-export function personColour(id) { return hsv((id * 0.61803398875) % 1, 0.55, 1); }
+// Colours of the people. 12 strong colours that are far apart on the colour wheel, then 12 pale ones in between (24 in all).
+// Somebody gets the colour that is used least among the people who are there now, so everybody on the floor looks different
+// for as long as possible, and keeps that colour for as long as they are there. A colour is free again 2 s after its person left.
+const HUES = [0, 28, 52, 80, 120, 160, 188, 214, 244, 274, 302, 332];
+const PALETTE = [...HUES.map(h => hsv(h / 360, 0.92, 1)), ...HUES.map(h => hsv(((h + 15) % 360) / 360, 0.42, 1))];
+const book = new Map();                       // person id -> { slot, seen }
+let bookClock = 0;
+export function personColour(id) {
+  let e = book.get(id);
+  if (!e) {
+    const use = new Array(PALETTE.length).fill(0); for (const v of book.values()) use[v.slot]++;
+    let best = 0; for (let k = 1; k < PALETTE.length; k++) if (use[k] < use[best]) best = k;
+    e = { slot: best, seen: bookClock }; book.set(id, e);
+  }
+  return PALETTE[e.slot];
+}
+export function releaseColours(activeIds, now) {
+  bookClock = now;
+  for (const [id, e] of book) { if (activeIds.has(id)) e.seen = now; else if (now - e.seen > 2) book.delete(id); }
+}
+export const PERSON_COLOURS = PALETTE.length;
 
 export class Engine {
   constructor(venue) {
@@ -25,7 +45,7 @@ export class Engine {
     this.fx = venue.fixture;
     this.heads = buildHeads(venue);
     this.allocator = new Allocator(this.heads, venue.zone, venue.allocation);
-    this.time = 0;
+    this.time = 0; book.clear(); bookClock = 0;
     const fx = this.fx;
     this.state = this.heads.map((h, i) => {
       const aim = [h.pos[0], h.pos[1], 0];
@@ -47,6 +67,7 @@ export class Engine {
   step(dt, people) {
     const { venue, fx } = this, al = venue.allocation, zone = venue.zone;
     this.time += dt; const t = this.time;
+    releaseColours(new Set(people.map(q => q.id)), t);
     const lead = al.lead || 0;
     const pts = people.map(p => ({ id: p.id, x: p.x + (p.vx || 0) * lead, y: p.y + (p.vy || 0) * lead }));
     const calm = clamp(venue.motion.calm ?? 0, 0, 1);               // 0: as fast as the fixture can, 1: slow and soft
