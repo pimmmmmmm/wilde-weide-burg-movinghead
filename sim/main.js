@@ -550,11 +550,14 @@ function playSet(on) {
   playing = on; bPlay.classList.toggle('on', on); bPlay.setAttribute('aria-pressed', on); $('pIcon').innerHTML = on ? '&#10074;&#10074;' : '&#9654;'; $('pTxt').textContent = on ? 'Pause' : 'Play';
 }
 bPlay.addEventListener('click', () => playSet(!playing));
-for (const id of ['iR', 'iMax']) $(id).addEventListener('pointerdown', () => { if (playing) playSet(false); });
+for (const id of ['iR', 'iMax', 'bMinus', 'bPlus']) $(id).addEventListener('pointerdown', () => { if (playing) playSet(false); });
+document.querySelectorAll('#chips .chip').forEach(c => c.addEventListener('pointerdown', () => { if (playing) playSet(false); }));
 function playTick(dt) {
   if (!playing) return;
-  playT += dt; hue = (hue + dt * 360 / 24) % 360; setHueShift(hue); hueDot.style.left = (hue / 360 * 100) + '%';
+  playT += dt; hue = (hue + dt * 360 / 120) % 360; setHueShift(hue); hueDot.style.left = (hue / 360 * 100) + '%';
   setSlider('iR', Math.round((6.5 + 3.5 * Math.sin(playT * 2 * Math.PI / 16 - Math.PI / 2)) * 2) / 2);              // 3 m .. 10 m, 16 s round trip
+  const n = Math.max(0, Math.min(16, Math.round(8 + 8 * (0.6 * Math.sin(playT * 2 * Math.PI / 38 - 0.3) + 0.4 * Math.sin(playT * 2 * Math.PI / 23 - 0.18)))));   // 0 .. 16 people, slow and a bit irregular, starts near 6
+  if (n !== +iPeople.value) setPeople(n);
   setSlider('iMax', Math.round(1 + 7 * (0.5 - 0.5 * Math.cos(playT * 2 * Math.PI / 22))));                           // 1 .. 8 heads, 22 s round trip
 }
 function frame(ts) {
@@ -564,7 +567,7 @@ function frame(ts) {
   statT += dt; if (statT > 0.25) { statT = 0; updateStats(); }
   requestAnimationFrame(frame);
 }
-resize(); scenarios.crowd(); paintPeople(); drawDmx(); drawTracker();
+resize(); scatter(6); paintPeople(); drawDmx(); drawTracker();
 window.__wb = { playSet, playTick, engine, pipe, get people() { return people; }, scenarios, get switches() { return switches; }, get missNow() { return missNow; },
   step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) stepAll(dt); draw(); updateStats(); drawTracker(); drawDmx(); if (hmMode !== 'off') heatmap(); },
   setMap(m) { $('sMap').value = m; $('sMap').dispatchEvent(new Event('change')); }, openAll() { document.querySelectorAll('details').forEach(d => { d.open = true; }); },
