@@ -1,5 +1,5 @@
 /* global THREE, __VENUE__ */
-import { Engine, personColour } from '../src/core/engine.js';
+import { Engine, personColour, setHueShift } from '../src/core/engine.js';
 import { floorHit } from '../src/core/geometry.js';
 import { renderUniverses } from '../src/core/fixture.js';
 import { SCENES, SCENE_NAMES } from '../src/core/show.js';
@@ -24,8 +24,33 @@ const sun = new THREE.DirectionalLight(0xffffff, 0.35); sun.position.set(-4, 12,
 
 // floor
 const fw = floor.maxX - floor.minX, fd = floor.maxY - floor.minY;
-const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(fw + 8, fd + 8), new THREE.MeshBasicMaterial({ color: 0x0b1018 }));
+const GROUND_SIZE = Math.max(fw, fd) + 120, TILE = 8;   // a big field, so the horizon is ground and not sky
+const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE), new THREE.MeshBasicMaterial({ color: 0x0b1018 }));
 floorMesh.rotation.x = -Math.PI / 2; scene.add(floorMesh);
+function noiseTexture(draw) {          // a seamless 512 px tile, drawn once per ground type
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); draw(g, 512);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(GROUND_SIZE / TILE, GROUND_SIZE / TILE);
+  t.anisotropy = 4; return t;
+}
+function wrapDot(g, N, x, y, w, h) { for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) g.fillRect(x + dx, y + dy, w, h); }
+let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const GROUNDS = {
+  grass: { night: 0x2a4a3a, tex: noiseTexture((g, N) => {
+    g.fillStyle = '#4f7f35'; g.fillRect(0, 0, N, N);
+    for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(${40 + rand() * 40 | 0},${90 + rand() * 40 | 0},${30 + rand() * 20 | 0},0.18)`; const r = 20 + rand() * 50; g.beginPath(); g.arc(rand() * N, rand() * N, r, 0, 7); g.fill(); }
+    for (let i = 0; i < 9000; i++) { const l = 55 + rand() * 80; g.fillStyle = `hsl(${85 + rand() * 30},${45 + rand() * 25}%,${l * 0.42}%)`; wrapDot(g, N, rand() * N, rand() * N, 1.2, 2 + rand() * 4); }
+    for (let i = 0; i < 140; i++) { g.fillStyle = rand() < 0.5 ? 'rgba(235,225,150,.8)' : 'rgba(255,255,255,.75)'; wrapDot(g, N, rand() * N, rand() * N, 2, 2); }   // a few wild flowers
+  }) },
+  sand: { night: 0x4a4a52, tex: noiseTexture((g, N) => {
+    g.fillStyle = '#d9c28f'; g.fillRect(0, 0, N, N);
+    for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(${200 + rand() * 30 | 0},${170 + rand() * 30 | 0},${110 + rand() * 30 | 0},0.22)`; const r = 25 + rand() * 60; g.beginPath(); g.arc(rand() * N, rand() * N, r, 0, 7); g.fill(); }
+    g.strokeStyle = 'rgba(150,120,70,.10)'; g.lineWidth = 2; for (let y = 10; y < N; y += 26) { g.beginPath(); for (let x = 0; x <= N; x += 8) g.lineTo(x, y + Math.sin(x / N * 6.283 * 2 + y) * 4); g.stroke(); }   // wind ripples
+    for (let i = 0; i < 14000; i++) { const d = rand(); g.fillStyle = d < 0.5 ? 'rgba(120,95,55,.35)' : 'rgba(255,245,215,.45)'; wrapDot(g, N, rand() * N, rand() * N, 1.4, 1.4); }
+  }) },
+  dark: { night: 0xffffff, tex: null },
+};
+let ground = 'grass';
+function setGround(k) { ground = k; floorMesh.material.map = GROUNDS[k].tex; floorMesh.material.needsUpdate = true; setDay(day); }
 const grid = new THREE.GridHelper(Math.max(fw, fd) + 8, Math.round(Math.max(fw, fd) + 8), 0x1d2a3c, 0x121a26); grid.position.y = 0.005; scene.add(grid);
 { // the edge of the floor area
   const g = new THREE.BufferGeometry().setFromPoints([W(floor.minX, floor.minY, 0.01), W(floor.maxX, floor.minY, 0.01), W(floor.maxX, floor.maxY, 0.01), W(floor.minX, floor.maxY, 0.01), W(floor.minX, floor.minY, 0.01)]);
@@ -263,11 +288,14 @@ function setDay(d) {                    // lighting, sky, floor and truss for th
   day = d; tint.copy(NIGHT_SKY).lerp(DAY_SKY, d);
   renderer.setClearColor(tint, 1); scene.fog.color.copy(tint); scene.fog.far = (80 - 40 * haze) + 70 * d; sheet.style.background = '#' + tint.getHexString();
   ambient.intensity = 0.9 + 0.9 * d; sun.intensity = 0.35 + 1.25 * d;
-  floorMesh.material.color.copy(new THREE.Color(0x0b1018).lerp(new THREE.Color(0x8a949c), d));
-  grid.material.transparent = true; grid.material.opacity = 1 - 0.65 * d;
+  if (ground === 'dark') floorMesh.material.color.copy(new THREE.Color(0x0b1018).lerp(new THREE.Color(0x8a949c), d));
+  else floorMesh.material.color.set(GROUNDS[ground].night).lerp(new THREE.Color(0xffffff), d);   // the texture is multiplied by this
+  grid.material.transparent = true; grid.material.opacity = (1 - 0.65 * d) * (ground === 'dark' ? 1 : 0.3);
   trussMat.color.copy(new THREE.Color(0x6d7a8f).lerp(new THREE.Color(0x2e3846), d)); edgeMat.color.copy(new THREE.Color(0x3a4d6b).lerp(new THREE.Color(0x1d2a3c), d));
 }
+$('sGround').addEventListener('change', e => setGround(e.target.value));
 bind('iDay', 'oDay', v => v === 0 ? 'Night' : v === 1 ? 'Day' : v < 0.5 ? 'Dusk' : 'Morning', setDay);
+setGround('grass');
 bind('iDance', 'oDance', v => v === 0 ? 'off' : Math.round(v * 100) + '%', v => { danceShare = v; });
 bind('iCalm', 'oCalm', v => v === 0 ? 'off (fastest)' : Math.round(v * 100) + '%', v => { venue.motion.calm = v; });
 bind('iSpeed', 'oSpeed', v => v.toFixed(1) + 'x', v => { engine.show.speed = v; });
@@ -513,15 +541,31 @@ function panels(dt) {
   dmxT += dt; if (dmxT > 0.15) { dmxT = 0; drawDmx(); }
   hmT2 += dt; if (hmMode !== 'off' && (reachDirty || (hmMode === 'light' && hmT2 > 0.2))) { hmT2 = 0; reachDirty = false; heatmap(); }
 }
+
+/* Play: the reach radius, the most heads per person and the colours all move by themselves, so you see how the rig reacts. */
+let playing = false, playT = 0, hue = 0;
+const bPlay = $('bPlay'), hueDot = $('hueDot');
+function setSlider(id, v) { const el = $(id); el.value = v; el.dispatchEvent(new Event('input')); }
+function playSet(on) {
+  playing = on; bPlay.classList.toggle('on', on); bPlay.setAttribute('aria-pressed', on); $('pIcon').innerHTML = on ? '&#10074;&#10074;' : '&#9654;'; $('pTxt').textContent = on ? 'Pause' : 'Play';
+}
+bPlay.addEventListener('click', () => playSet(!playing));
+for (const id of ['iR', 'iMax']) $(id).addEventListener('pointerdown', () => { if (playing) playSet(false); });
+function playTick(dt) {
+  if (!playing) return;
+  playT += dt; hue = (hue + dt * 360 / 24) % 360; setHueShift(hue); hueDot.style.left = (hue / 360 * 100) + '%';
+  setSlider('iR', Math.round((6.5 + 3.5 * Math.sin(playT * 2 * Math.PI / 16 - Math.PI / 2)) * 2) / 2);              // 3 m .. 10 m, 16 s round trip
+  setSlider('iMax', Math.round(1 + 7 * (0.5 - 0.5 * Math.cos(playT * 2 * Math.PI / 22))));                           // 1 .. 8 heads, 22 s round trip
+}
 function frame(ts) {
   const dt = Math.min(0.05, last ? (ts - last) / 1000 : 0.016); last = ts;
-  if (!stopped) stepAll(dt);
+  if (!stopped) { playTick(dt); stepAll(dt); }
   draw(); panels(dt);
   statT += dt; if (statT > 0.25) { statT = 0; updateStats(); }
   requestAnimationFrame(frame);
 }
 resize(); scenarios.crowd(); paintPeople(); drawDmx(); drawTracker();
-window.__wb = { engine, pipe, get people() { return people; }, scenarios, get switches() { return switches; }, get missNow() { return missNow; },
+window.__wb = { playSet, playTick, engine, pipe, get people() { return people; }, scenarios, get switches() { return switches; }, get missNow() { return missNow; },
   step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) stepAll(dt); draw(); updateStats(); drawTracker(); drawDmx(); if (hmMode !== 'off') heatmap(); },
   setMap(m) { $('sMap').value = m; $('sMap').dispatchEvent(new Event('change')); }, openAll() { document.querySelectorAll('details').forEach(d => { d.open = true; }); },
   stop() { stopped = true; }, draw, cam, selectHead };

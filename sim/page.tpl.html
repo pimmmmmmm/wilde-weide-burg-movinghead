@@ -61,9 +61,30 @@ dd{margin:0;font-variant-numeric:tabular-nums;text-align:right}
 .plist .m{color:var(--muted);font-size:12px}
 footer{display:flex;justify-content:space-between;padding:12px 16px;color:var(--muted);font-size:12px}
 footer a{color:inherit}
+.play{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.play .b{flex:none;min-width:84px;padding:6px 12px;text-align:center}
+.play .b.on{background:var(--ink);color:#fff}
+.hue{position:relative;flex:1;height:14px;border-radius:7px;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+.hue i{position:absolute;top:-3px;width:6px;height:20px;margin-left:-3px;background:#fff;border:2px solid var(--ink);border-radius:3px;box-sizing:border-box;left:0}
 .col{min-width:0}
 @media (min-width:861px) and (min-height:520px){
-  .side{display:grid;grid-template-columns:1fr 1fr;align-items:start}
+  .side{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr);align-items:stretch}
+  .col{display:flex;flex-direction:column;min-height:0}
+  .col>.blk{flex:none}
+  .col>.grow{flex:1 1 auto;min-height:150px;display:flex;flex-direction:column}
+  .grow>.in{flex:1;min-height:0;display:flex;flex-direction:column}
+  .grow .scroll{flex:1 1 0;min-height:70px;max-height:none!important;overflow:auto}
+  #trk{width:62%;margin:0 auto}
+  #dUni{width:52%;margin:6px auto 0}
+  .grow>.in>.note{margin-bottom:6px}
+  #colL>.blk{flex:1 0 auto}
+  #colL>.blk:last-child{border-bottom:1px solid var(--line)}
+  .col>.blk{border-bottom:1px solid var(--line)}
+  .side details.blk>summary{padding:9px 16px}
+  .side details.blk>.in{padding:0 16px 10px}
+  .side .sl{margin-bottom:9px}
+  .side .pp{padding:10px;margin-top:9px}.side .pp .st{width:46px;height:46px}.side .pp output{font-size:40px}.side .pp .chips{margin-top:9px}.side .pp .chip{padding:5px 0}
+  .side dl>div{padding:3px 0}
   .col+.col{border-left:1px solid var(--line)}
   .col>.blk:last-child{border-bottom:1px solid var(--line)}
   body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
@@ -72,6 +93,28 @@ footer a{color:inherit}
   .viewport{height:auto;min-height:0}
   .side{max-height:none;min-height:0}
   footer{padding:7px 16px;border-top:1px solid var(--line);background:var(--panel)}
+}
+@media (min-width:861px) and (min-height:520px) and (max-height:1100px){
+  #dUni,#dInfo{display:none}
+}
+@media (min-width:861px) and (min-height:520px) and (max-height:940px){
+  #trk{width:42%}
+  .play{margin-bottom:6px}.play .b{padding:4px 12px}
+  .side .blk:has(#rHeads){display:none}
+  .side .pp .cap{display:none}
+  .side .blk:has(#sLit) dl{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}
+}
+@media (min-width:861px) and (min-height:520px) and (max-height:830px){
+  #trk{width:26%}
+  .key{display:none}
+  .play{margin-bottom:4px}.hue{height:10px}.hue i{height:16px;top:-3px}
+  .side .blk:has(#iR) .in{padding-bottom:7px}
+  .side .pp .chips{display:none}
+  .side details.blk>summary{padding:6px 16px}
+  .side details.blk>.in{padding-bottom:7px}
+  .side .sl{margin-bottom:6px}
+  .side .opt{padding:1px 0}
+  .side dl>div{padding:2px 0}
 }
 @media (max-width:860px){.wrap{grid-template-columns:1fr}.side{border-left:0;border-top:1px solid var(--line);max-height:none}.viewport{height:62vh}}
 
@@ -133,7 +176,7 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
     <div class="views"><button class="b on" id="vFront" type="button">Front</button><button class="b" id="vTop" type="button">From above</button><button class="b" id="vFloor" type="button">From the floor</button></div>
   </section>
   <aside class="side">
-    <div class="col">
+    <div class="col" id="colL">
     <details class="blk" open><summary><h2>People</h2></summary><div class="in">
       <div class="btns"><button class="b" id="bNobody" type="button">Nobody</button><button class="b" id="bAlone" type="button">One</button><button class="b" id="bTwo" type="button">Two</button><button class="b" id="bGroup" type="button">Group</button><button class="b" id="bCrowd" type="button">Crowd</button></div>
       <div class="pp">
@@ -160,10 +203,17 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
     </div></details>
     <details class="blk" open><summary><h2>Look</h2></summary><div class="in">
       <div class="sl"><div class="row"><label for="iDay">Time of day</label><output id="oDay"></output></div><input id="iDay" type="range" min="0" max="1" step="0.05" value="0"></div>
-      <div class="two" style="margin-bottom:6px"><div><label for="sMap">Heatmap</label><select id="sMap"><option value="off">Off</option><option value="reach">Heads in reach</option><option value="light">Light now</option><option value="cams">Cameras</option></select></div><div></div></div>
+      <div class="two" style="margin-bottom:6px"><div><label for="sMap">Heatmap</label><select id="sMap"><option value="off">Off</option><option value="reach">Heads in reach</option><option value="light">Light now</option><option value="cams">Cameras</option></select></div><div><label for="sGround">Ground</label><select id="sGround"><option value="grass">Grass</option><option value="sand">Sand</option><option value="dark">Dark</option></select></div></div>
       <div id="hmBox" hidden><canvas class="map" id="hmLegend" width="300" height="14" style="height:14px"></canvas><div class="legend"><span id="hmLo"></span><span id="hmHi"></span></div><p class="note" id="hmInfo"></p></div>
       <label class="opt"><input type="checkbox" id="kZone">Radius of each head</label>
       <label class="opt"><input type="checkbox" id="kCams" checked>Cameras</label>
+    </div></details>
+    <details class="blk"><summary><h2>Rig</h2></summary><div class="in">
+      <dl>
+        <div><dt>Heads</dt><dd id="rHeads">-</dd></div>
+        <div><dt>Truss height</dt><dd id="rH">-</dd></div>
+        <div><dt>Pan / tilt speed</dt><dd id="rSpd">-</dd></div>
+      </dl>
     </div></details>
     </div>
     <div class="col">
@@ -187,23 +237,17 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
       </dl>
     </div></details>
     <details class="blk" open><summary><h2>Reach</h2></summary><div class="in">
+      <div class="play"><button class="b" id="bPlay" type="button" aria-pressed="false"><span id="pIcon">&#9654;</span> <span id="pTxt">Play</span></button><div class="hue" id="hueBar" title="Colour shift"><i id="hueDot"></i></div></div>
       <div class="sl"><div class="row"><label for="iR">Radius</label><output id="oR"></output></div><input id="iR" type="range" min="2" max="12" step="0.5" value="6"></div>
       <div class="sl"><div class="row"><label for="iMax">Most heads per person</label><output id="oMax"></output></div><input id="iMax" type="range" min="1" max="30" step="1" value="4"></div>
       <div class="sl"><div class="row"><label for="iSp">Beam spread</label><output id="oSp"></output></div><input id="iSp" type="range" min="0" max="1.5" step="0.05" value="0.35"></div>
     </div></details>
-    <section class="blk fixed"><div class="hd"><h2>DMX</h2></div><div class="in">
+    <section class="blk fixed grow"><div class="hd"><h2>DMX</h2></div><div class="in">
       <p class="note" style="margin-top:0" id="dInfo"></p>
       <div class="scroll"><table class="dmx"><thead><tr><th>Head</th><th>Addr</th><th>Mode</th><th>Pan</th><th>Tilt</th><th>Dim</th><th></th></tr></thead><tbody id="dBody"></tbody></table></div>
       <div id="dSel"></div>
       <canvas class="map" id="dUni" width="512" height="256"></canvas>
     </div></section>
-    <details class="blk"><summary><h2>Rig</h2></summary><div class="in">
-      <dl>
-        <div><dt>Heads</dt><dd id="rHeads">-</dd></div>
-        <div><dt>Truss height</dt><dd id="rH">-</dd></div>
-        <div><dt>Pan / tilt speed</dt><dd id="rSpd">-</dd></div>
-      </dl>
-    </div></details>
     </div>
   </aside>
 </div>

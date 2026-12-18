@@ -21,8 +21,10 @@ function glide(cur, want, v, vmax, amax, dt) {
 // in between, the last 10 fill the rest (a little darker). Somebody gets the colour that is used least among the people who are there
 // now, so everybody on the floor looks different for as long as possible, and with more than 30 people colours are used twice.
 // A person keeps their colour while they are there, and a colour is free again 2 s after its person left.
-const PALETTE = [];
-for (const [off, val] of [[0, 1], [12, 1], [24, 0.8]]) for (let k = 0; k < 10; k++) PALETTE.push(hsv(((off + 36 * k) % 360) / 360, 0.95, val));
+const PALETTE = [];   // [hue 0..1, saturation, value]
+for (const [off, val] of [[0, 1], [12, 1], [24, 0.8]]) for (let k = 0; k < 10; k++) PALETTE.push([((off + 36 * k) % 360) / 360, 0.95, val]);
+let hueShift = 0;     // all colours turn round the colour wheel together, so they stay as far apart as before
+export function setHueShift(deg) { hueShift = (((deg % 360) + 360) % 360) / 360; }
 const book = new Map();                       // person id -> { slot, seen }
 let bookClock = 0;
 export function personColour(id) {
@@ -32,7 +34,7 @@ export function personColour(id) {
     let best = 0; for (let k = 1; k < PALETTE.length; k++) if (use[k] < use[best]) best = k;
     e = { slot: best, seen: bookClock }; book.set(id, e);
   }
-  return PALETTE[e.slot];
+  const [h, sat, v] = PALETTE[e.slot]; return hsv((h + hueShift) % 1, sat, v);
 }
 export function releaseColours(activeIds, now) {
   bookClock = now;
