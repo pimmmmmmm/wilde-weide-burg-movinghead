@@ -246,7 +246,19 @@ bind('iHaze', 'oHaze', v => Math.round(v * 100) + '%', v => { haze = v; scene.fo
 bind('iCalm', 'oCalm', v => v === 0 ? 'off (fastest)' : Math.round(v * 100) + '%', v => { venue.motion.calm = v; });
 bind('iSpeed', 'oSpeed', v => v.toFixed(1) + 'x', v => { engine.show.speed = v; });
 const iPeople = $('iPeople');
-function paintPeople() { iPeople.style.setProperty('--p', (iPeople.value / iPeople.max * 100) + '%'); $('oPeople').textContent = iPeople.value; }
+function paintPeople() {
+  iPeople.style.setProperty('--p', (iPeople.value / iPeople.max * 100) + '%'); $('oPeople').textContent = iPeople.value;
+  document.querySelectorAll('#chips .chip').forEach(c => c.classList.toggle('on', +c.dataset.n === +iPeople.value));
+  $('bMinus').disabled = +iPeople.value <= +iPeople.min; $('bPlus').disabled = +iPeople.value >= +iPeople.max;
+}
+function setPeople(n) { iPeople.value = Math.max(+iPeople.min, Math.min(+iPeople.max, n)); iPeople.dispatchEvent(new Event('input')); }
+document.querySelectorAll('#chips .chip').forEach(c => c.addEventListener('click', () => setPeople(+c.dataset.n)));
+for (const [id, d] of [['bMinus', -1], ['bPlus', 1]]) {                     // press once for one step; hold to keep going
+  let t1 = null, t2 = null; const stop = () => { clearTimeout(t1); clearInterval(t2); };
+  $(id).addEventListener('pointerdown', e => { e.preventDefault(); setPeople(+iPeople.value + d); t1 = setTimeout(() => { t2 = setInterval(() => setPeople(+iPeople.value + d), 110); }, 380); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $(id).addEventListener(ev, stop);
+  $(id).addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPeople(+iPeople.value + d); } });
+}
 iPeople.addEventListener('input', () => {                        // more people: new ones walk in; fewer: the last ones leave
   const n = +iPeople.value; arrivals.length = 0;
   while (people.length < n) addPerson();
@@ -460,7 +472,7 @@ function updateStats() {
 }
 function panels(dt) {
   trkT += dt; if (trkT > 0.1) { trkT = 0; drawTracker(); }
-  dmxT += dt; if (dmxT > 0.15) { dmxT = 0; if ($('dBody').closest('details').open) drawDmx(); }
+  dmxT += dt; if (dmxT > 0.15) { dmxT = 0; drawDmx(); }
   hmT2 += dt; if (hmMode !== 'off' && (reachDirty || (hmMode === 'light' && hmT2 > 0.2))) { hmT2 = 0; reachDirty = false; heatmap(); }
 }
 function frame(ts) {

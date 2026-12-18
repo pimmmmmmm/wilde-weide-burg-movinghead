@@ -61,6 +61,23 @@ footer{display:flex;justify-content:space-between;padding:12px 16px;color:var(--
 footer a{color:inherit}
 @media (max-width:860px){.wrap{grid-template-columns:1fr}.side{border-left:0;border-top:1px solid var(--line);max-height:none}.viewport{height:62vh}}
 
+.pp{background:var(--ink);color:#fff;border-radius:6px;padding:12px;margin-top:12px;box-shadow:0 2px 0 #000}
+.pp .top{display:flex;align-items:center;gap:10px}
+.pp .st{width:54px;height:54px;flex:none;border:0;border-radius:6px;background:#fff;color:var(--ink);font-size:32px;line-height:1;cursor:pointer;touch-action:manipulation;user-select:none;transition:transform .07s,background .15s}
+.pp .st:hover{background:#e3e6e9}
+.pp .st:active{transform:scale(.92)}
+.pp .num{flex:1;text-align:center}
+.pp output{display:block;font-size:46px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.pp .cap{margin-top:3px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#aab1b8}
+.pp .chips{display:flex;gap:6px;margin-top:12px}
+.pp .chip{flex:1;padding:7px 0;border:1px solid #4d555d;border-radius:4px;background:transparent;color:#fff;cursor:pointer;font-variant-numeric:tabular-nums;transition:background .15s}
+.pp .chip:hover{background:#2b3035}
+.pp .chip.on{background:#fff;border-color:#fff;color:var(--ink);font-weight:700}
+.pp button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.blk.fixed{padding:0}
+.blk.fixed>.hd{padding:14px 16px 0}
+.blk.fixed>.hd h2{margin:0;color:var(--ink);font-weight:700}
+.blk.fixed>.in{padding:8px 16px 14px}
 summary{list-style:none;cursor:pointer}
 details.blk>summary h2{margin:0}
 summary::-webkit-details-marker{display:none}
@@ -135,7 +152,15 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
     </div></details>
     <details class="blk" open><summary><h2>People</h2></summary><div class="in">
       <div class="btns"><button class="b" id="bAdd" type="button">Add</button><button class="b" id="bNobody" type="button">Nobody</button><button class="b" id="bAlone" type="button">One person</button><button class="b" id="bTwo" type="button">Two people</button><button class="b" id="bGroup" type="button">Group and one alone</button><button class="b" id="bCrowd" type="button">Crowd</button></div>
-      <div class="sl" style="margin-top:10px"><div class="row"><label for="iPeople">Number of people</label><output id="oPeople"></output></div><input id="iPeople" type="range" min="0" max="40" step="1" value="16"></div>
+      <div class="pp">
+        <div class="top">
+          <button class="st" id="bMinus" type="button" aria-label="One person fewer">&minus;</button>
+          <div class="num"><output id="oPeople" for="iPeople">16</output><div class="cap">people on the floor</div></div>
+          <button class="st" id="bPlus" type="button" aria-label="One person more">+</button>
+        </div>
+        <div class="chips" id="chips"><button class="chip" type="button" data-n="0">0</button><button class="chip" type="button" data-n="1">1</button><button class="chip" type="button" data-n="2">2</button><button class="chip" type="button" data-n="6">6</button><button class="chip" type="button" data-n="16">16</button><button class="chip" type="button" data-n="30">30</button></div>
+      </div>
+      <div class="sl" style="margin-top:10px"><div class="row"><label for="iPeople">Or drag</label></div><input id="iPeople" type="range" min="0" max="40" step="1" value="16"></div>
       <label class="opt" style="margin-top:8px"><input type="checkbox" id="kWalk" checked>People walk around</label>
       <label class="opt"><input type="checkbox" id="kLeave" checked>Some walk out, others walk in</label>
       <ul class="plist" id="pList" style="margin-top:8px"></ul>
@@ -151,13 +176,13 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
       </dl>
       <p class="note">An imaginary camera model: noise that grows with distance, now and then a miss, people hiding behind each other, and 0.12 s of delay. Walk two people past each other to see the numbers swap. The colour of a person is the colour of their track.</p>
     </div></details>
-    <details class="blk"><summary><h2>DMX</h2></summary><div class="in">
+    <section class="blk fixed"><div class="hd"><h2>DMX</h2></div><div class="in">
       <p class="note" style="margin-top:0" id="dInfo"></p>
       <div class="scroll"><table class="dmx"><thead><tr><th>Head</th><th>Addr</th><th>Mode</th><th>Pan</th><th>Tilt</th><th>Dim</th><th></th></tr></thead><tbody id="dBody"></tbody></table></div>
       <div id="dSel"></div>
       <p class="note">The whole universe, one cell per channel (0 black, 255 white). Click a cell to pick that head.</p>
       <canvas class="map" id="dUni" width="512" height="256"></canvas>
-    </div></details>
+    </div></section>
     <details class="blk"><summary><h2>Rig</h2></summary><div class="in">
       <dl>
         <div><dt>Heads</dt><dd id="rHeads">-</dd></div>
