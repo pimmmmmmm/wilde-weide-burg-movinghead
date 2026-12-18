@@ -245,19 +245,19 @@ let walking = true; function setWalk(on) { walking = on; $('kWalk').checked = on
 
 /* ---------- camera and pointer ---------- */
 const cam = { yaw: 0.0, pitch: 0.5, r: 30, target: W(0, 0, 1.5) };
-/* A slow sway round the scene (on top of the view you chose): it waits while you drag, zoom or pick a view and carries on after a few seconds. */
+/* A slow sway round the scene (on top of the view you chose): it waits while you drag, zoom or pick a view and carries on after 3 seconds. */
 const drift = { on: !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), ph: 0, wait: 0, ramp: 0, yaw: 0, pitch: 0, r: 1 };
 function driftTick(dt) {
-  if (pointers.size) drift.wait = Math.max(drift.wait, 4);                   // never while a finger or the mouse is on the view
+  if (pointers.size) drift.wait = Math.max(drift.wait, 3);                   // never while a finger or the mouse is on the view
   if (!drift.on || drift.wait > 0) { drift.wait = Math.max(0, drift.wait - dt); drift.ramp = 0; return; }
-  drift.ramp = Math.min(1, drift.ramp + dt / 2.5);
+  drift.ramp = Math.min(1, drift.ramp + dt / 1.5);
   drift.ph += dt;
   const k = drift.ramp * drift.ramp * (3 - 2 * drift.ramp) * (1 - Math.exp(-drift.ph * 1.2));
   drift.yaw = 0.42 * Math.sin(drift.ph * 0.16) * k;                         // about 40 s for a full sway, 24 degrees each way
   drift.pitch = 0.05 * Math.sin(drift.ph * 0.11 + 1) * k;
   drift.r = 1 + 0.03 * Math.sin(drift.ph * 0.09 + 2) * k;
 }
-function driftHold(sec = 5) {                                                // the user takes over: keep what is on screen, then pause
+function driftHold(sec = 3) {                                                // the user takes over: keep what is on screen, then pause
   cam.yaw += drift.yaw; cam.pitch = Math.max(0.04, Math.min(1.5, cam.pitch + drift.pitch)); cam.r *= drift.r;
   drift.yaw = drift.pitch = 0; drift.r = 1; drift.ph = 0; drift.ramp = 0; drift.wait = sec;
 }
@@ -267,7 +267,7 @@ function setCamera() {
   camera.lookAt(cam.target);
 }
 const views = { vFront: { yaw: 0, pitch: 0.5, r: 30 }, vTop: { yaw: 0, pitch: 1.5, r: 32 }, vFloor: { yaw: 0.35, pitch: 0.1, r: 21 } };
-for (const k of Object.keys(views)) $(k).addEventListener('click', () => { driftHold(8); Object.assign(cam, views[k]); for (const j of Object.keys(views)) $(j).classList.toggle('on', j === k); });
+for (const k of Object.keys(views)) $(k).addEventListener('click', () => { driftHold(); Object.assign(cam, views[k]); for (const j of Object.keys(views)) $(j).classList.toggle('on', j === k); });
 function resize() { const w = sheet.clientWidth, h = sheet.clientHeight; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); camera.aspect = w / h;
   // a narrow or tall view: open the field of view so the whole truss stays in the picture and no head falls outside it
   camera.fov = 2 * Math.atan(Math.tan(21 * Math.PI / 180) * Math.min(2.2, Math.max(1, 1.12 / camera.aspect))) * 180 / Math.PI; camera.updateProjectionMatrix(); }
