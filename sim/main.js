@@ -19,7 +19,7 @@ renderer.setClearColor(0x05070d, 1);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0x05070d, 25, 70);
 const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
-scene.add(new THREE.AmbientLight(0x8090b0, 0.9));
+const ambient = new THREE.AmbientLight(0x8090b0, 0.9); scene.add(ambient);
 const sun = new THREE.DirectionalLight(0xffffff, 0.35); sun.position.set(-4, 12, 6); scene.add(sun);
 
 // floor
@@ -29,14 +29,15 @@ floorMesh.rotation.x = -Math.PI / 2; scene.add(floorMesh);
 const grid = new THREE.GridHelper(Math.max(fw, fd) + 8, Math.round(Math.max(fw, fd) + 8), 0x1d2a3c, 0x121a26); grid.position.y = 0.005; scene.add(grid);
 { // the edge of the floor area
   const g = new THREE.BufferGeometry().setFromPoints([W(floor.minX, floor.minY, 0.01), W(floor.maxX, floor.minY, 0.01), W(floor.maxX, floor.maxY, 0.01), W(floor.minX, floor.maxY, 0.01), W(floor.minX, floor.minY, 0.01)]);
-  scene.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x3a4d6b })));
+  scene.add(new THREE.Line(g, edgeMat));
 }
 
+const trussMat = new THREE.LineBasicMaterial({ color: 0x6d7a8f }), edgeMat = new THREE.LineBasicMaterial({ color: 0x3a4d6b });
 // truss: lines along x through the heads, two cross trusses at the ends, four legs
 {
   const xs = engine.heads.map(h => h.pos[0]), ys = engine.heads.map(h => h.pos[1]);
   const x0 = Math.min(...xs) - 1.5, x1 = Math.max(...xs) + 1.5, y0 = Math.min(...ys) - 1, y1 = Math.max(...ys) + 1, z = venue.truss.height + 0.35;
-  const mat = new THREE.LineBasicMaterial({ color: 0x6d7a8f });
+  const mat = trussMat;
   const bar = (a, b) => {
     const len = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(0.5);
     const geo = new THREE.EdgesGeometry(new THREE.BoxGeometry(len, 0.28, 0.28));
@@ -61,6 +62,8 @@ const glowTex = (() => { const c = document.createElement('canvas'); c.width = c
   g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.55)'); g.addColorStop(0.6, 'rgba(255,255,255,0.14)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
 const DOWN = new THREE.Vector3(0, -1, 0);
+let danceShare = 0.6;                   // share of the stops that are a dance
+let day = 0;                            // 0 night, 1 day
 let haze = 0.5;                         // fixed: no control in the page
 const rigs = engine.heads.map(h => {
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.42, 14), new THREE.MeshLambertMaterial({ color: 0x20242b }));
@@ -137,7 +140,7 @@ function addPerson(x, y, id) {
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02;
   const label = textSprite(p.id); label.position.y = 2.1;
   const g = new THREE.Group(); g.add(shadow, body, hit, ring, label); scene.add(g);
-  personMeshes.set(p.id, { g, body, hit, mat, ring, col, label, tid: undefined, legs: [legL, legR], arms: [armL, armR], phase: Math.random() * 6, face: Math.random() * 6.28 });
+  personMeshes.set(p.id, { g, body, hit, mat, ring, col, label, tid: undefined, dph: Math.random() * 6.28, style: (h >>> 20) % 3, legs: [legL, legR], arms: [armL, armR], phase: Math.random() * 6, face: Math.random() * 6.28 });
   people.push(p); return p;
 }
 function removePerson(p) {
@@ -172,9 +175,9 @@ function walk(dt) {
     const dx = p.wx - p.x, dy = p.wy - p.y, d = Math.hypot(dx, dy);
     if (d < 0.2) {
       if (p.leaving) { removePerson(p); arrivals.push(rnd(1.5, 7)); continue; }
-      p.speed = rnd(0.5, 1.3);
+      p.speed = rnd(0.5, 1.3); p.dancing = false;
       if (leaveOn && Math.random() < 0.1) { [p.wx, p.wy] = edgePoint(1.6); p.leaving = true; }
-      else { p.wx = rnd(bounds.x0, bounds.x1); p.wy = rnd(bounds.y0, bounds.y1); if (Math.random() < 0.4) p.pause = rnd(0.5, 4); }
+      else { p.wx = rnd(bounds.x0, bounds.x1); p.wy = rnd(bounds.y0, bounds.y1); if (Math.random() < danceShare) { p.dancing = true; p.pause = rnd(5, 14); } else if (Math.random() < 0.3) p.pause = rnd(0.5, 4); }
       continue;
     }
     p.vx = dx / d * p.speed; p.vy = dy / d * p.speed; p.x += p.vx * dt; p.y += p.vy * dt;
@@ -255,6 +258,17 @@ bind('iR', 'oR', v => v.toFixed(1) + ' m', v => { venue.zone.radius = v; reachDi
 bind('iMax', 'oMax', v => v >= 30 ? 'no limit' : String(v), v => { venue.allocation.maxPerPerson = v >= 30 ? null : v; });
 bind('iSp', 'oSp', v => v.toFixed(2) + ' m', v => { venue.allocation.convergeSpread = v; });
 scene.fog.far = 80 - 40 * haze;
+const NIGHT_SKY = new THREE.Color(0x05070d), DAY_SKY = new THREE.Color(0xa9c9e8), tint = new THREE.Color();
+function setDay(d) {                    // lighting, sky, floor and truss for the time of day
+  day = d; tint.copy(NIGHT_SKY).lerp(DAY_SKY, d);
+  renderer.setClearColor(tint, 1); scene.fog.color.copy(tint); scene.fog.far = (80 - 40 * haze) + 70 * d; sheet.style.background = '#' + tint.getHexString();
+  ambient.intensity = 0.9 + 0.9 * d; sun.intensity = 0.35 + 1.25 * d;
+  floorMesh.material.color.copy(new THREE.Color(0x0b1018).lerp(new THREE.Color(0x8a949c), d));
+  grid.material.transparent = true; grid.material.opacity = 1 - 0.65 * d;
+  trussMat.color.copy(new THREE.Color(0x6d7a8f).lerp(new THREE.Color(0x2e3846), d)); edgeMat.color.copy(new THREE.Color(0x3a4d6b).lerp(new THREE.Color(0x1d2a3c), d));
+}
+bind('iDay', 'oDay', v => v === 0 ? 'Night' : v === 1 ? 'Day' : v < 0.5 ? 'Dusk' : 'Morning', setDay);
+bind('iDance', 'oDance', v => v === 0 ? 'off' : Math.round(v * 100) + '%', v => { danceShare = v; });
 bind('iCalm', 'oCalm', v => v === 0 ? 'off (fastest)' : Math.round(v * 100) + '%', v => { venue.motion.calm = v; });
 bind('iSpeed', 'oSpeed', v => v.toFixed(1) + 'x', v => { engine.show.speed = v; });
 const iPeople = $('iPeople');
@@ -437,10 +451,10 @@ function draw() {
     r.beam.visible = on;
     r.beam.position.copy(W(h.pos[0], h.pos[1], h.pos[2])).addScaledVector(d, 0.42);
     r.beam.quaternion.setFromUnitVectors(DOWN, d); r.beam.scale.set(L * tanH, L, L * tanH);
-    r.beam.material.uniforms.uColor.value.setRGB(s.rgb[0] * s.dimmer, s.rgb[1] * s.dimmer, s.rgb[2] * s.dimmer); r.beam.material.uniforms.uHaze.value = haze;
-    r.halo.visible = on; if (on) { r.halo.position.copy(r.lens.position); const sc = 0.5 + 1.6 * haze; r.halo.scale.set(sc, sc, 1); r.halo.material.color.copy(tmpC); r.halo.material.opacity = 0.5 + 0.5 * haze; }
+    const bk = 1 - 0.65 * day; r.beam.material.uniforms.uColor.value.setRGB(s.rgb[0] * s.dimmer * bk, s.rgb[1] * s.dimmer * bk, s.rgb[2] * s.dimmer * bk); r.beam.material.uniforms.uHaze.value = haze * (1 - 0.5 * day);
+    r.halo.visible = on; if (on) { r.halo.position.copy(r.lens.position); const sc = 0.5 + 1.6 * haze; r.halo.scale.set(sc, sc, 1); r.halo.material.color.copy(tmpC); r.halo.material.opacity = (0.5 + 0.5 * haze) * (1 - 0.65 * day); }
     r.spot.visible = !!hit && on;
-    if (hit) { r.spot.position.set(hit[0], 0.03, -hit[1]); const sc = Math.max(0.35, L * tanH * 1.5); r.spot.scale.set(sc, sc, sc); r.spot.material.color.copy(tmpC); }
+    if (hit) { r.spot.position.set(hit[0], 0.03, -hit[1]); const sc = Math.max(0.35, L * tanH * 1.5); r.spot.scale.set(sc, sc, sc); r.spot.material.color.copy(tmpC); r.spot.material.opacity = 0.9 * (1 - 0.6 * day); }
     const z = rings[i], onR = allRings || hoverHead === i || selHead === i;
     z.visible = onR; if (onR) { z.scale.set(R, 1, R); z.material.opacity = (hoverHead === i || selHead === i) ? 0.9 : 0.3; z.material.color.setHex(selHead === i ? 0xe6a23c : 0x4a78c8); }
   });
@@ -461,8 +475,22 @@ function draw() {
     const amp = Math.min(1, sp / 1.0) * 0.55, sw = Math.sin(m.phase) * amp;
     m.g.rotation.y = m.face; m.legs[0].rotation.x = sw; m.legs[1].rotation.x = -sw; m.arms[0].rotation.x = -sw * 0.8; m.arms[1].rotation.x = sw * 0.8;
     m.body.position.y = Math.abs(Math.sin(m.phase)) * 0.035 * Math.min(1, sp);
+    m.body.rotation.set(0, 0, 0); m.body.position.x = 0; for (const a of m.arms) a.rotation.z = 0; for (const l of m.legs) l.rotation.z = 0;
+    if (p.dancing && p.pause > 0) {                                 // dancing: three styles, on the beat (120 bpm), each person a little out of step
+      const q = performance.now() / 1000 * Math.PI * 4 + m.dph, e = 0.5 - 0.5 * Math.cos(q), w = Math.sin(q / 2), [aL, aR] = m.arms, [lL, lR] = m.legs;
+      if (m.style === 0) {                                          // arms pumping up
+        aL.rotation.z = -(1.3 + 1.5 * e); aR.rotation.z = 1.3 + 1.5 * (1 - e); aL.rotation.x = aR.rotation.x = 0;
+        lL.rotation.x = 0.35 * Math.max(0, w); lR.rotation.x = 0.35 * Math.max(0, -w); m.body.position.y = 0.07 * e; m.body.rotation.z = 0.07 * w;
+      } else if (m.style === 1) {                                   // swaying hips and swinging arms
+        m.body.rotation.z = 0.16 * w; m.body.position.x = 0.07 * w; aL.rotation.z = -(0.9 + 0.8 * w); aR.rotation.z = 0.9 + 0.8 * Math.sin(q / 2 + 1);
+        aL.rotation.x = aR.rotation.x = 0; lL.rotation.z = -0.08 + 0.1 * w; lR.rotation.z = 0.08 + 0.1 * w; lL.rotation.x = lR.rotation.x = 0; m.body.position.y = 0.035 * e;
+      } else {                                                      // disco: one arm up, twisting, knees bending
+        aR.rotation.z = 2.5 + 0.2 * Math.sin(q); aR.rotation.x = 0; aL.rotation.z = -0.55; aL.rotation.x = 0.5; m.body.rotation.y = 0.4 * w;
+        lL.rotation.x = 0.3 * Math.max(0, w); lR.rotation.x = 0.3 * Math.max(0, -w); m.body.position.y = 0.05 * e;
+      }
+    }
     const e = Math.min(0.55, (pr ? pr.beams : 0) * 0.09); m.mat.emissive.setRGB(m.col.r * e, m.col.g * e, m.col.b * e);
-    m.ring.material.opacity = 0.2 + Math.min(0.6, (pr ? pr.beams : 0) * 0.1);
+    m.ring.material.opacity = (0.2 + Math.min(0.6, (pr ? pr.beams : 0) * 0.1)) * (1 - 0.7 * day);
   }
   setCamera(); renderer.render(scene, camera);
 }

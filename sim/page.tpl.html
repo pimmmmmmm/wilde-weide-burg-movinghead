@@ -61,10 +61,14 @@ dd{margin:0;font-variant-numeric:tabular-nums;text-align:right}
 .plist .m{color:var(--muted);font-size:12px}
 footer{display:flex;justify-content:space-between;padding:12px 16px;color:var(--muted);font-size:12px}
 footer a{color:inherit}
+.col{min-width:0}
 @media (min-width:861px) and (min-height:520px){
+  .side{display:grid;grid-template-columns:1fr 1fr;align-items:start}
+  .col+.col{border-left:1px solid var(--line)}
+  .col>.blk:last-child{border-bottom:1px solid var(--line)}
   body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
   .bar,footer{flex:none}
-  .wrap{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) clamp(340px,24vw,440px)}
+  .wrap{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) clamp(620px,44vw,880px)}
   .viewport{height:auto;min-height:0}
   .side{max-height:none;min-height:0}
   footer{padding:7px 16px;border-top:1px solid var(--line);background:var(--panel)}
@@ -129,6 +133,7 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
     <div class="views"><button class="b on" id="vFront" type="button">Front</button><button class="b" id="vTop" type="button">From above</button><button class="b" id="vFloor" type="button">From the floor</button></div>
   </section>
   <aside class="side">
+    <div class="col">
     <details class="blk" open><summary><h2>People</h2></summary><div class="in">
       <div class="btns"><button class="b" id="bNobody" type="button">Nobody</button><button class="b" id="bAlone" type="button">One</button><button class="b" id="bTwo" type="button">Two</button><button class="b" id="bGroup" type="button">Group</button><button class="b" id="bCrowd" type="button">Crowd</button></div>
       <div class="pp">
@@ -140,6 +145,7 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
         <div class="chips" id="chips"><button class="chip" type="button" data-n="0">0</button><button class="chip" type="button" data-n="1">1</button><button class="chip" type="button" data-n="2">2</button><button class="chip" type="button" data-n="6">6</button><button class="chip" type="button" data-n="16">16</button><button class="chip" type="button" data-n="30">30</button></div>
       </div>
       <input id="iPeople" type="range" min="0" max="40" step="1" value="16" hidden>
+      <div class="sl" style="margin-top:10px"><div class="row"><label for="iDance">Dancing</label><output id="oDance"></output></div><input id="iDance" type="range" min="0" max="1" step="0.05" value="0.6"></div>
       <label class="opt" style="margin-top:8px"><input type="checkbox" id="kWalk" checked>Walk around</label>
       <label class="opt"><input type="checkbox" id="kLeave" checked>Walk in and out</label>
     </div></details>
@@ -152,26 +158,15 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
       <div class="sl"><div class="row"><label for="iSpeed">Show speed</label><output id="oSpeed"></output></div><input id="iSpeed" type="range" min="0.5" max="2" step="0.1" value="1"></div>
       <div class="two"><div><label for="sIdle">Nobody in reach</label><select id="sIdle"><option value="park">Off, tilted up</option><option value="dim">Dim sweep</option></select></div><div><label>Playing</label><div id="sNow" style="padding:5px 0">-</div></div></div>
     </div></details>
-    <details class="blk" open><summary><h2>Now</h2></summary><div class="in">
-      <dl>
-        <div><dt>People</dt><dd id="sPeople">-</dd></div>
-        <div><dt>Heads lit</dt><dd id="sLit">-</dd></div>
-        <div><dt>Locked on one person</dt><dd id="sLocked">-</dd></div>
-        <div><dt>Sharing</dt><dd id="sShared">-</dd></div>
-        <div><dt>Parked</dt><dd id="sParked">-</dd></div>
-      </dl>
-    </div></details>
     <details class="blk" open><summary><h2>Look</h2></summary><div class="in">
+      <div class="sl"><div class="row"><label for="iDay">Time of day</label><output id="oDay"></output></div><input id="iDay" type="range" min="0" max="1" step="0.05" value="0"></div>
       <div class="two" style="margin-bottom:6px"><div><label for="sMap">Heatmap</label><select id="sMap"><option value="off">Off</option><option value="reach">Heads in reach</option><option value="light">Light now</option><option value="cams">Cameras</option></select></div><div></div></div>
       <div id="hmBox" hidden><canvas class="map" id="hmLegend" width="300" height="14" style="height:14px"></canvas><div class="legend"><span id="hmLo"></span><span id="hmHi"></span></div><p class="note" id="hmInfo"></p></div>
       <label class="opt"><input type="checkbox" id="kZone">Radius of each head</label>
       <label class="opt"><input type="checkbox" id="kCams" checked>Cameras</label>
     </div></details>
-    <details class="blk" open><summary><h2>Reach</h2></summary><div class="in">
-      <div class="sl"><div class="row"><label for="iR">Radius</label><output id="oR"></output></div><input id="iR" type="range" min="2" max="12" step="0.5" value="6"></div>
-      <div class="sl"><div class="row"><label for="iMax">Most heads per person</label><output id="oMax"></output></div><input id="iMax" type="range" min="1" max="30" step="1" value="4"></div>
-      <div class="sl"><div class="row"><label for="iSp">Beam spread</label><output id="oSp"></output></div><input id="iSp" type="range" min="0" max="1.5" step="0.05" value="0.35"></div>
-    </div></details>
+    </div>
+    <div class="col">
     <details class="blk" open><summary><h2>Cameras and tracker</h2></summary><div class="in">
       <canvas class="map" id="trk" width="600" height="400"></canvas>
       <div class="key"><span><i style="background:#fff"></i>real</span><span><i style="background:#e6a23c"></i>camera</span><span><i style="background:#7bc67b"></i>tracked</span></div>
@@ -181,6 +176,20 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
         <div><dt>Without a track</dt><dd id="tMiss">-</dd></div>
         <div><dt>Number swaps</dt><dd id="tSw">-</dd></div>
       </dl>
+    </div></details>
+    <details class="blk" open><summary><h2>Now</h2></summary><div class="in">
+      <dl>
+        <div><dt>People</dt><dd id="sPeople">-</dd></div>
+        <div><dt>Heads lit</dt><dd id="sLit">-</dd></div>
+        <div><dt>Locked on one person</dt><dd id="sLocked">-</dd></div>
+        <div><dt>Sharing</dt><dd id="sShared">-</dd></div>
+        <div><dt>Parked</dt><dd id="sParked">-</dd></div>
+      </dl>
+    </div></details>
+    <details class="blk" open><summary><h2>Reach</h2></summary><div class="in">
+      <div class="sl"><div class="row"><label for="iR">Radius</label><output id="oR"></output></div><input id="iR" type="range" min="2" max="12" step="0.5" value="6"></div>
+      <div class="sl"><div class="row"><label for="iMax">Most heads per person</label><output id="oMax"></output></div><input id="iMax" type="range" min="1" max="30" step="1" value="4"></div>
+      <div class="sl"><div class="row"><label for="iSp">Beam spread</label><output id="oSp"></output></div><input id="iSp" type="range" min="0" max="1.5" step="0.05" value="0.35"></div>
     </div></details>
     <section class="blk fixed"><div class="hd"><h2>DMX</h2></div><div class="in">
       <p class="note" style="margin-top:0" id="dInfo"></p>
@@ -195,6 +204,7 @@ table.dmx td.m{font-family:var(--sans);color:var(--muted);text-align:left}
         <div><dt>Pan / tilt speed</dt><dd id="rSpd">-</dd></div>
       </dl>
     </div></details>
+    </div>
   </aside>
 </div>
 <footer><a href="https://pimbrueren.com">pimbrueren.com</a><span>&copy; 2026 Pim Brueren</span></footer>
